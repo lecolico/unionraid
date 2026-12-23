@@ -1,0 +1,3112 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>妮姬聯盟戰｜統計回歸權重分析與新人定位工具</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --border: #334155;
+      --surface: #0f172a; --detail-bg: #0b1220;
+      --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8;
+      --green: #22c55e; --yellow: #eab308; --red: #ef4444;
+      --lb-star: #38bdf8; --lb-core: #fbbf24; --finisher-text: #ff6b6b;
+    }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
+    h1, h3 { margin: 0 0 10px 0; }
+    .container { max-width: 1460px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .grid-2 { display: grid; grid-template-columns: 345px 1fr; gap: 18px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+    @media (max-width: 1000px) { .grid-2 { grid-template-columns: 1fr; } }
+    .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+    .kpi .label { font-size: 12px; color: var(--muted); }
+    .kpi .val { font-size: 24px; font-weight: 700; color: var(--accent); margin-top: 4px; }
+    button { background: var(--accent); color: #0f172a; border: none; border-radius: 8px; padding: 8px 14px; font-weight: 700; cursor: pointer; transition: 0.15s; }
+    button:hover { opacity: 0.9; }
+    button.secondary { background: var(--btn-sec-bg, #334155); color: var(--text); }
+    button.secondary.active-toggle { background: var(--accent); color: #0f172a; }
+    button.danger-outline { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+    input, select { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font-size: 13px; }
+    label { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+    .hit-row { display: grid; grid-template-columns: 1fr 90px 90px; gap: 8px; margin-bottom: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { background: var(--surface); color: var(--muted); position: sticky; top: 0; z-index: 2; }
+    .table-wrap { max-height: 480px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+    .badge { padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .Splus { background: #14532d; color: #86efac; }
+    .S { background: #1e3a8a; color: #93c5fd; }
+    .A { background: #334155; color: #e2e8f0; }
+    .B { background: #713f12; color: #fde047; }
+    .C { background: #7f1d1d; color: #fca5a5; }
+    .finisher { background: #4c1d95; color: #ddd6fe; }
+    .inf-tag { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(248, 113, 113, 0.22); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.45); margin-left: 4px; }
+    .stage-tag { display: inline-block; padding: 1px 5px; border-radius: 4px; font-size: 11px; font-weight: 600; background: var(--surface); color: var(--muted); border: 1px solid var(--border); margin-left: 4px; }
+    .auto-tag { display: inline-block; padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: 700; background: rgba(56, 189, 248, 0.16); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.4); }
+    .cp-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 600; background: var(--surface); color: var(--muted); border: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+    .color-chip, .legend-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; }
+    .legend-pill { border-radius: 6px; font-weight: 600; }
+    .swatch { width: 11px; height: 11px; border-radius: 3px; border: 1px solid rgba(148,163,184,0.5); display: inline-block; flex-shrink: 0; }
+    .hidden { display: none !important; }
+    tr.member-row { cursor: pointer; transition: background 0.15s; }
+    tr.member-row:hover { background: rgba(56, 189, 248, 0.08); }
+    tr.member-row.expanded { background: rgba(56, 189, 248, 0.12); }
+    tr.member-row.highlight-flash { background: rgba(234, 179, 8, 0.25) !important; }
+    .expand-icon { display: inline-block; width: 16px; color: var(--muted); font-size: 11px; transition: transform 0.15s; user-select: none; }
+    tr.member-row.expanded .expand-icon { transform: rotate(90deg); color: var(--accent); }
+    tr.detail-row td { background: var(--detail-bg); padding: 10px 10px; border-bottom: 1px solid var(--border); }
+    /* 排行榜固定欄寬（不影響左側 Boss 表） */
+    table.leaderboard-table { table-layout: fixed; width: 100%; min-width: 890px; }
+    table.leaderboard-table th, table.leaderboard-table td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    table.leaderboard-table td.num-cell { font-variant-numeric: tabular-nums; }
+    table.leaderboard-table tr.detail-row td { white-space: normal; overflow: visible; text-overflow: clip; }
+    /* 總覽表懸停預覽精確傷害 */
+    .hover-popover-dmg-wrap { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
+    .hover-popover-exact { font-size: 10.5px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .hit-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    @media (max-width: 760px) { .hit-cards { grid-template-columns: 1fr; } }
+    .hit-card { background: var(--card); border: 1.5px solid var(--border); border-radius: 8px; padding: 9px 10px; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+    .hit-card.is-finisher { border-color: #7c3aed; background: rgba(76, 29, 149, 0.25); }
+    .hit-card-top, .hit-card-main { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    .hit-card-eff { font-size: 15px; font-weight: 800; letter-spacing: -0.2px; }
+    .hit-card-boss { font-weight: 700; color: var(--text); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hit-card-dmg { font-size: 18px; font-weight: 800; color: var(--accent); white-space: nowrap; flex-shrink: 0; cursor: help; border-bottom: 1px dotted rgba(56, 189, 248, 0.5); line-height: 1.15; }
+    .hit-card.is-finisher .hit-card-dmg { color: #ddd6fe; border-bottom-color: rgba(221, 214, 254, 0.5); }
+    .hit-card-sub { display: flex; justify-content: space-between; align-items: center; gap: 4px; font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+
+    /* 可點擊摺疊板塊標題 */
+    .collapsible-header {
+      cursor: pointer; user-select: none; padding: 4px 6px; margin: -4px -6px;
+      border-radius: 8px; transition: background 0.15s;
+    }
+    .collapsible-header:hover { background: rgba(56, 189, 248, 0.08); }
+    .collapse-chevron {
+      display: inline-block; width: 16px; font-size: 12px; color: var(--accent);
+      transition: transform 0.18s ease; text-align: center;
+    }
+    .collapsible-header.is-collapsed .collapse-chevron { transform: rotate(-90deg); }
+    .collapse-hint { font-size: 11px; font-weight: 500; color: var(--muted); margin-left: 6px; }
+
+    /* 妮姬遊戲風格 5 人頭像卡片（星數 + 核心徽章 + 個別戰力） */
+    .nikke-squad-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 5px; padding-top: 7px; border-top: 1px dashed var(--border); }
+    .nikke-unit-card { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+    .nikke-portrait {
+      position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: 6px; overflow: hidden;
+      background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      box-shadow: inset 0 -10px 14px -6px rgba(245, 158, 11, 0.85), 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+    .nikke-portrait::after {
+      content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2.5px;
+      background: linear-gradient(90deg, #f59e0b, #fde047, #f59e0b);
+      pointer-events: none; z-index: 2;
+    }
+    .nikke-portrait img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .nikke-fallback-name {
+      width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+      text-align: center; padding: 3px; font-size: 10px; font-weight: 700; line-height: 1.2; color: #f8fafc;
+    }
+    .nikke-lb-overlay {
+      position: absolute; top: 2px; right: 2px; z-index: 3;
+      display: inline-flex; align-items: center; gap: 1px; pointer-events: none;
+    }
+    .nikke-stars {
+      display: inline-flex; align-items: center; gap: 0px;
+      filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.95));
+    }
+    .nikke-star-svg { width: 10px; height: 10px; display: block; margin-left: -1.5px; }
+    .nikke-star-svg:first-child { margin-left: 0; }
+    .nikke-core-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 14px; height: 13px; padding: 0 2px; margin-left: 1px;
+      border-radius: 3px;
+      background: linear-gradient(135deg, #9333ea 0%, #581c87 100%);
+      border: 1px solid #f0abfc;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+      color: #ffffff; font-size: 8.5px; font-weight: 900; line-height: 1; letter-spacing: -0.3px;
+    }
+    .nikke-core-badge.is-max { font-size: 7px; padding: 0 1.5px; }
+    .nikke-cp-row {
+      display: inline-flex; align-items: center; justify-content: center; gap: 1.5px;
+      width: 100%; font-size: 9.5px; font-weight: 700; color: var(--muted);
+      letter-spacing: -0.3px;
+      font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .nikke-sword-svg { width: 8.5px; height: 8.5px; flex-shrink: 0; opacity: 0.85; }
+    .nikke-unit-subname {
+      width: 100%; text-align: center; font-size: 10px; color: var(--muted);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+    th.sortable:hover { color: var(--text); }
+    th.sortable.active-sort { color: var(--accent); }
+    .sort-arrow { margin-left: 4px; font-size: 11px; opacity: 0.45; }
+    th.sortable.active-sort .sort-arrow { opacity: 1; color: var(--accent); }
+    .bg-picker-bar { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; font-size: 12px; color: var(--muted); }
+    .bg-picker-bar input[type="color"] { width: 24px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; background: transparent; }
+    .preset-dot { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--border); cursor: pointer; padding: 0; }
+    .scope-bar { background: var(--card); border: 1px solid var(--accent); border-radius: 12px; padding: 12px 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .eff-bar-wrap { border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; }
+    .lazy-placeholder { min-height: 360px; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; background: var(--surface); }
+
+    /* 出刀總覽矩陣表與可拖曳 Boss 表頭（Row 1 與 tfoot 均為 100% 不透明實色避免滾動透底） */
+    .attr-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+    .attr-item { display: inline-flex; align-items: center; gap: 6px; background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; font-size: 12px; }
+    .attr-item select { padding: 3px 6px; font-size: 12px; }
+    .overview-wrap { max-height: 580px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+    .overview-wrap.is-full { max-height: none; }
+    .overview-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+    .overview-table th, .overview-table td { padding: 6px 10px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); white-space: nowrap; vertical-align: middle; background-clip: padding-box; }
+    .overview-table th { position: sticky; top: 0; z-index: 4; text-align: center; font-weight: 700; color: var(--text); background-color: var(--surface); opacity: 1; }
+    .overview-table th.sortable-ov { cursor: pointer; user-select: none; transition: filter 0.15s, color 0.15s; }
+    .overview-table th.sortable-ov:hover { filter: brightness(1.12); color: var(--accent); }
+    .overview-table th.sortable-ov.active-sort { color: var(--accent); box-shadow: inset 0 -2px 0 0 var(--accent); }
+    .overview-table th.draggable-boss { cursor: grab; user-select: none; transition: box-shadow 0.12s, filter 0.15s, color 0.15s; }
+    .overview-table th.draggable-boss:hover { filter: brightness(1.08); }
+    .overview-table th.draggable-boss:active { cursor: grabbing; }
+    .overview-table th.draggable-boss.dragging-col { opacity: 0.55; outline: 1px dashed var(--accent); outline-offset: -2px; }
+    .overview-table th.draggable-boss.drag-over-left { box-shadow: inset 3px 0 0 0 var(--accent); }
+    .overview-table th.draggable-boss.drag-over-right { box-shadow: inset -3px 0 0 0 var(--accent); }
+    .drag-handle { display: inline-block; margin-right: 4px; color: var(--muted); font-size: 12px; letter-spacing: -1px; vertical-align: middle; }
+    .overview-table td.num { text-align: center; }
+    .overview-table td.center { text-align: center; }
+    .overview-table td.sticky-name, .overview-table th.sticky-name { position: sticky; left: 0; z-index: 3; background-color: var(--card); text-align: left; font-weight: 700; }
+    .overview-table th.sticky-name { z-index: 6; background-color: var(--surface); }
+    .overview-table tfoot { position: sticky; bottom: 0; z-index: 5; }
+    .overview-table tfoot td { background-color: var(--surface); font-weight: 700; opacity: 1; }
+    .overview-table tfoot td.sticky-name { z-index: 6; background-color: var(--surface); opacity: 1; }
+    .overview-table tfoot tr:first-child td { border-top: 2px solid var(--accent); }
+    .overview-table tfoot tr.day1-total-row td { background-color: var(--detail-bg); border-top: 1px dashed var(--border); opacity: 1; }
+    .overview-table tfoot tr.day1-total-row td.sticky-name { z-index: 6; background-color: var(--detail-bg); opacity: 1; }
+
+    /* 總覽表懸浮隊伍頭像預覽卡片 */
+    .hover-popover { position: fixed; z-index: 9999; pointer-events: none; background: var(--card); border: 1px solid var(--accent); border-radius: 10px; padding: 10px 12px; box-shadow: 0 12px 32px rgba(0,0,0,0.55); width: 335px; font-size: 12px; color: var(--text); }
+    .hover-popover-hdr { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid var(--border); }
+    .hover-popover-dmg { font-size: 18px; font-weight: 800; line-height: 1.15; }
+    .hover-popover-meta { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+    .hover-popover-eff { font-size: 14.5px; font-weight: 800; }
+
+    /* 整頁拖曳檔案上傳覆蓋層 */
+    .drop-overlay {
+      position: fixed; inset: 0; z-index: 10000;
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(4px);
+      display: flex; align-items: center; justify-content: center;
+      pointer-events: none;
+    }
+    .drop-overlay-box {
+      border: 2.5px dashed var(--accent);
+      background: var(--card);
+      color: var(--text);
+      border-radius: 16px;
+      padding: 36px 52px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+
+    /* 右側浮動「未滿 3 刀 / 缺刀追蹤」部件 */
+    @keyframes dockPopIn {
+      from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.98); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
+    .missing-dock {
+      position: fixed; right: 14px; bottom: 18px; z-index: 900;
+      background: var(--card); border: 1.5px solid var(--accent);
+      border-radius: 12px; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+      width: 285px; max-width: calc(100vw - 28px);
+      display: flex; flex-direction: column; overflow: hidden;
+      contain: content;
+      will-change: transform, opacity;
+      transform: translateZ(0);
+    }
+    .missing-dock.is-minimized {
+      width: auto; border-radius: 999px; cursor: pointer;
+    }
+    .missing-dock:not(.is-minimized) {
+      animation: dockPopIn 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .missing-dock-mini-btn {
+      display: flex; align-items: center; gap: 7px;
+      padding: 8px 14px; font-size: 12.5px; font-weight: 700;
+      color: var(--text); background: transparent; border: none;
+      cursor: pointer; user-select: none;
+    }
+    .missing-count-pill {
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 800;
+      background: rgba(239, 68, 68, 0.22); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.5);
+    }
+    .missing-count-pill.is-zero {
+      background: rgba(34, 197, 94, 0.2); color: #86efac; border-color: rgba(34, 197, 94, 0.45);
+    }
+    .missing-dock-hdr {
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      padding: 9px 12px; background: var(--surface); border-bottom: 1px solid var(--border);
+      font-size: 13px; font-weight: 700;
+    }
+    .missing-dock-controls {
+      display: flex; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border);
+    }
+    .missing-dock-controls select { flex: 1; min-width: 0; padding: 4px 6px; font-size: 11.5px; }
+    .missing-dock-list {
+      max-height: 250px; overflow-y: auto; padding: 6px 8px;
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .missing-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      padding: 6px 8px; border-radius: 7px; background: var(--surface);
+      border: 1px solid var(--border); cursor: pointer; font-size: 12px;
+      transition: border-color 0.12s, background 0.12s;
+    }
+    .missing-item:hover { border-color: var(--accent); background: rgba(56, 189, 248, 0.08); }
+    .missing-tag-2 { padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 700; background: rgba(239, 68, 68, 0.22); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); white-space: nowrap; }
+    .missing-tag-1 { padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 700; background: rgba(234, 179, 8, 0.22); color: #fde047; border: 1px solid rgba(234, 179, 8, 0.45); white-space: nowrap; }
+    .missing-dock-ftr {
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      padding: 7px 10px; background: var(--surface); border-top: 1px solid var(--border);
+    }
+
+    /* 總覽表細節樣式（尾刀標記、多刀堆疊、迷你頭像、無限王分隔線） */
+    .overview-table .finisher-val { color: var(--finisher-text); font-weight: 700; text-decoration: underline dotted; text-underline-offset: 3px; }
+    .overview-table .hit-cell-stack { display: flex; flex-direction: column; gap: 5px; align-items: center; }
+    .overview-table .hit-entry { display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; padding: 2px 4px; border-radius: 5px; transition: background 0.12s; }
+    .overview-table .hit-entry:hover { background: rgba(56, 189, 248, 0.18); }
+    .overview-table .hit-val-row { display: flex; align-items: center; justify-content: center; gap: 5px; line-height: 1.3; }
+    .overview-table .mini-avatar-strip { display: inline-flex; align-items: center; justify-content: center; gap: 2px; }
+    .overview-table .mini-avatar { width: 21px; height: 21px; border-radius: 4px; object-fit: cover; border: 1px solid rgba(148,163,184,0.45); background: var(--surface); display: block; }
+    .overview-table th.inf-divider, .overview-table td.inf-divider { border-left: 2px solid var(--accent); }
+
+    /* 板塊標題 (?) 懸停/點擊說明按鈕與浮動提示卡 */
+    .title-with-help { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .help-tip-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 19px; height: 19px; padding: 0; border-radius: 50%;
+      font-size: 11.5px; font-weight: 800; line-height: 1;
+      background: rgba(56, 189, 248, 0.14); color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      cursor: help; flex-shrink: 0; vertical-align: middle;
+      transition: background 0.15s, color 0.15s, transform 0.12s, box-shadow 0.15s;
+    }
+    .help-tip-btn.help-tip-sm { width: 15px; height: 15px; font-size: 10px; margin-left: 4px; }
+    .help-tip-btn:hover, .help-tip-btn:focus-visible, .help-tip-btn.is-pinned {
+      background: var(--accent); color: #0f172a;
+      transform: scale(1.06);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
+      outline: none;
+    }
+    .help-popover {
+      position: fixed; z-index: 9998;
+      width: 340px; max-width: calc(100vw - 24px);
+      background: var(--card); color: var(--text);
+      border: 1.5px solid var(--accent); border-radius: 10px;
+      padding: 12px 14px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      font-size: 12.5px; line-height: 1.6;
+      animation: helpFadeIn 0.12s ease-out;
+    }
+    @keyframes helpFadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .help-popover-hdr {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      font-weight: 800; font-size: 13.5px; color: var(--accent);
+      padding-bottom: 6px; margin-bottom: 7px; border-bottom: 1px solid var(--border);
+    }
+    .help-popover-pin-tag {
+      font-size: 10.5px; font-weight: 600; color: var(--muted);
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 1px 6px; border-radius: 999px;
+    }
+    .help-popover ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 5px; }
+    .help-popover li { color: var(--text); }
+    .help-popover li strong { color: var(--accent); }
+    .help-popover-ftr {
+      margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--border);
+      font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; align-items: center;
+    }
+
+    /* 新手導覽與使用說明彈窗（看完一次自動縮小至頂部按鈕） */
+    .guide-modal-backdrop {
+      position: fixed; inset: 0; z-index: 10010;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(4px);
+      display: flex; align-items: center; justify-content: center;
+      padding: 16px;
+      animation: helpFadeIn 0.16s ease-out;
+    }
+    .guide-modal {
+      background: var(--card); color: var(--text);
+      border: 1.5px solid var(--accent); border-radius: 14px;
+      width: 680px; max-width: 100%; max-height: 88vh;
+      display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+    }
+    .guide-modal-hdr {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 14px 18px; background: var(--surface); border-bottom: 1px solid var(--border);
+    }
+    .guide-modal-body {
+      padding: 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px;
+      font-size: 13px; line-height: 1.65;
+    }
+    .guide-section {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+    }
+    .guide-section-title {
+      font-size: 13.5px; font-weight: 800; color: var(--accent); margin-bottom: 7px;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .guide-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    @media (max-width: 640px) { .guide-grid { grid-template-columns: 1fr; } }
+    .guide-feature-item {
+      background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 10px; font-size: 12.5px; line-height: 1.55;
+    }
+    .guide-feature-item strong { display: block; color: var(--text); margin-bottom: 2px; font-size: 13px; }
+    .guide-feature-item span { color: var(--muted); }
+    .guide-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
+    .guide-list li strong { color: var(--text); }
+    .guide-modal-ftr {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+      padding: 12px 18px; background: var(--surface); border-top: 1px solid var(--border);
+    }
+    .guide-dontshow-label {
+      display: inline-flex; flex-direction: row; align-items: center; gap: 6px;
+      font-size: 12.5px; color: var(--muted); cursor: pointer; user-select: none;
+    }
+    @keyframes guideBtnPulse {
+      0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.75); }
+      70% { box-shadow: 0 0 0 10px rgba(56, 189, 248, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
+    }
+    .guide-btn-pulse { animation: guideBtnPulse 0.9s ease-out 2; border: 1px solid var(--accent); }
+    /* Bookmarklet 安裝與使用說明樣式 */
+    .bm-section {
+      border-color: var(--accent);
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.08) 0%, var(--surface) 100%);
+    }
+    .bm-actions {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      margin: 8px 0 10px 0;
+    }
+    .bm-drag-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 8px 14px; border-radius: 8px;
+      background: var(--accent); color: #0f172a;
+      font-size: 13px; font-weight: 800; text-decoration: none;
+      cursor: grab; user-select: none;
+      border: 1.5px dashed rgba(15, 23, 42, 0.45);
+      box-shadow: 0 3px 10px rgba(56, 189, 248, 0.25);
+      transition: transform 0.12s, opacity 0.15s;
+    }
+    .bm-drag-btn:hover { opacity: 0.94; transform: translateY(-1px); }
+    .bm-drag-btn:active { cursor: grabbing; transform: translateY(0); }
+    .bm-link-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 7px 11px; border-radius: 8px;
+      background: var(--card); color: var(--accent);
+      border: 1px solid var(--accent);
+      font-size: 12.5px; font-weight: 700; text-decoration: none;
+      transition: background 0.15s;
+    }
+    .bm-link-btn:hover { background: rgba(56, 189, 248, 0.14); }
+    .bm-avatar-warn {
+      margin: 8px 0 10px 0; padding: 9px 12px; border-radius: 8px;
+      background: rgba(234, 179, 8, 0.13);
+      border: 1px solid rgba(234, 179, 8, 0.55);
+      font-size: 12.5px; line-height: 1.6; color: var(--text);
+    }
+    .bm-avatar-warn strong { color: #f59e0b; }
+    .bm-status-msg {
+      margin: 0 0 8px 0; padding: 6px 10px; border-radius: 6px;
+      font-size: 12px; font-weight: 600;
+      background: rgba(34, 197, 94, 0.14); color: var(--green);
+      border: 1px solid rgba(34, 197, 94, 0.4);
+    }
+    .bm-status-msg.is-info {
+      background: rgba(56, 189, 248, 0.14); color: var(--accent);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    .bm-code-preview {
+      width: 100%; height: 76px; margin-bottom: 8px; padding: 8px;
+      border-radius: 6px; border: 1px solid var(--border);
+      background: var(--detail-bg); color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px; resize: vertical;
+    }
+    .bm-drag-hint {
+      font-size: 11.5px; color: var(--muted); margin-bottom: 6px;
+    }
+
+  </style>
+</head>
+<body>
+<div class="container">
+  <!-- 標題與上傳區 -->
+  <div class="card">
+    <div class="row" style="justify-content: space-between;">
+      <div>
+        <h1 class="title-with-help">妮姬聯盟戰｜對數線性回歸與互動定位系統 <button type="button" class="help-tip-btn" data-help="header" aria-label="匯入與工具列說明">?</button></h1>
+        <div style="color: var(--muted); font-size: 13px;">直接將 CSV / Excel 檔案拖曳至網頁任意處即可匯入（支援多檔疊加合併）；點擊各板塊旁的 <strong>?</strong> 可查看詳細操作提示</div>
+      </div>
+      <div class="row">
+        <div class="bg-picker-bar" title="自訂頁面背景顏色">
+          <span>背景色</span>
+          <input type="color" id="bgColorPicker" value="#0f172a" oninput="applyCustomBg(this.value)" />
+          <button type="button" class="preset-dot" style="background:#0f172a;" title="1. 預設深海藍（夜間深色）" onclick="applyCustomBg('#0f172a')"></button>
+          <button type="button" class="preset-dot" style="background:#dce8de;" title="2. 護眼豆沙綠（柔和鼠尾草綠）" onclick="applyCustomBg('#dce8de')"></button>
+          <button type="button" class="preset-dot" style="background:#efe6d5;" title="3. 暖米羊皮紙（低藍光閱讀色）" onclick="applyCustomBg('#efe6d5')"></button>
+          <button type="button" class="preset-dot" style="background:#283635;" title="4. 柔和暗森灰（低對比微暗護眼）" onclick="applyCustomBg('#283635')"></button>
+          <button type="button" class="preset-dot" style="background:#f1f5f9;" title="5. 晴空冷灰白（明亮日間）" onclick="applyCustomBg('#f1f5f9')"></button>
+          <button type="button" class="secondary btn-sm" style="padding:3px 7px;font-size:11px;" onclick="resetCustomBg()">重設</button>
+        </div>
+        <button type="button" id="openGuideBtn" class="secondary btn-sm" onclick="openGuideModal()" title="查看使用說明、書籤抓取工具與操作指南">📖 使用說明</button>
+        <button type="button" id="togglePrivacyBtn" class="secondary btn-sm" onclick="toggleHideNames()" title="一鍵將所有成員名稱替換為匿名代號，方便截圖或分享">👁️ 隱藏成員名稱</button>
+        <button type="button" id="toggleMappingBtn" class="secondary btn-sm hidden" onclick="toggleMappingBox()" title="展開或收合 CSV 欄位設定與重新分析設定">⚙️ 欄位設定</button>
+        <button type="button" id="clearDataBtn" class="danger-outline btn-sm hidden" onclick="clearAllUploadedData()" title="清空目前所有已載入的 CSV 檔案">🗑️ 清空資料</button>
+        <input type="file" id="fileInput" accept=".csv,.xlsx,.xls" multiple title="選取或拖曳檔案（支援與現有資料疊加合併）" />
+        <button class="secondary" onclick="loadSampleData()">載入範例數據</button>
+      </div>
+    </div>
+
+    <!-- CSV 明細表欄位設定（上傳後預設收起，點擊「欄位設定」展開） -->
+    <div id="mappingBox" class="hidden" style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);">
+      <div class="row" style="justify-content: space-between; margin-bottom: 8px;">
+        <span style="font-size: 12px; color: var(--accent); font-weight: 700;">CSV 欄位設定與手動重新分析（若自動設定正確可保持收合）</span>
+        <button type="button" class="secondary btn-sm" style="padding: 3px 8px; font-size: 11px;" onclick="toggleMappingBox(false)">收起 ▲</button>
+      </div>
+      <div class="row">
+        <label>檔案 / 工作表 <select id="sheetSelect" onchange="onSheetChange(true)"></select></label>
+        <label>成員名稱欄 <select id="colName" onchange="runLongAnalysis()"></select></label>
+        <label>同步器等級欄 <select id="colLevel" onchange="runLongAnalysis()"></select></label>
+        <label>Boss 名稱欄 <select id="colBoss" onchange="runLongAnalysis()"></select></label>
+        <label>Boss 弱點欄 <select id="colWeak" onchange="runLongAnalysis()"></select></label>
+        <label>Boss 階數欄 <select id="colStage" onchange="runLongAnalysis()"></select></label>
+        <label>出刀性質欄 <select id="colType" onchange="runLongAnalysis()"></select></label>
+        <label>單刀傷害欄 <select id="colDmg" onchange="runLongAnalysis()"></select></label>
+        <label>隊伍總戰力欄 <select id="colPower" onchange="runLongAnalysis()"></select></label>
+        <label>聯盟分組欄 <select id="colGroup" onchange="runLongAnalysis()"></select></label>
+        <button style="margin-top: 16px;" onclick="runLongAnalysis()">重新分析</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 主控台 -->
+  <div id="dashboard" class="hidden" style="display: flex; flex-direction: column; gap: 18px;">
+    <div class="scope-bar">
+      <div class="row">
+        <span class="title-with-help" style="font-weight: 700; color: var(--accent); font-size: 15px;">回歸計算範圍 <button type="button" class="help-tip-btn" data-help="scope" aria-label="回歸計算範圍說明">?</button>：</span>
+        <select id="calcScopeSelect" onchange="onCalcScopeChange()" style="min-width: 260px; font-weight: 700; border-color: var(--accent);"></select>
+      </div>
+      <div id="scopeHint" style="font-size: 13px; color: var(--muted);"></div>
+    </div>
+
+    <div class="grid-4">
+      <div class="kpi"><div class="label">有效分析成員 / 正常刀數 (已排除尾刀)</div><div class="val" id="kpiCount">-</div></div>
+      <div class="kpi"><div class="label">模型解釋力 (R²)<button type="button" class="help-tip-btn help-tip-sm" data-help="kpiR2" aria-label="模型解釋力說明">?</button></div><div class="val" id="kpiR2">-</div></div>
+      <div class="kpi"><div class="label">同步器每 +10 級預期成長</div><div class="val" id="kpiGrowth">-</div></div>
+      <div class="kpi"><div class="label">基準 Boss (權重 = 1.000)<button type="button" class="help-tip-btn help-tip-sm" data-help="kpiBase" aria-label="基準 Boss 說明">?</button></div><div class="val" id="kpiBase">-</div></div>
+    </div>
+
+    <!-- 新人定位 + 回歸散點圖 -->
+    <div class="grid-2">
+      <div class="card">
+        <h3 class="title-with-help">★ 新成員 / 盟友即時定位 <button type="button" class="help-tip-btn" data-help="newMember" aria-label="新成員定位說明">?</button></h3>
+        <div style="color: var(--muted); font-size: 12px; margin-bottom: 10px;">輸入等級與三刀數據（單位：B），評估在聯盟中的落點</div>
+        <div class="row" style="margin-bottom: 10px;">
+          <label style="flex:1;">測試名稱 <input type="text" id="newName" value="測試新成員" /></label>
+          <label style="width:105px;">同步器等級 <input type="number" id="newLevel" value="850" /></label>
+        </div>
+        <div style="font-size: 12px; color: var(--muted); margin-bottom: 6px;">三刀紀錄（Boss / 性質 / 傷害 B）</div>
+        <div class="hit-row"><select id="hit1Boss"></select><select id="hit1Type"><option value="normal">正常刀</option><option value="finisher">尾刀</option></select><input type="number" step="0.1" id="hit1Dmg" value="65" /></div>
+        <div class="hit-row"><select id="hit2Boss"></select><select id="hit2Type"><option value="normal">正常刀</option><option value="finisher">尾刀</option></select><input type="number" step="0.1" id="hit2Dmg" value="60" /></div>
+        <div class="hit-row"><select id="hit3Boss"></select><select id="hit3Type"><option value="normal">正常刀</option><option value="finisher">尾刀</option></select><input type="number" step="0.1" id="hit3Dmg" value="55" /></div>
+        <button style="width: 100%; margin-top: 6px;" onclick="updateNewMember()">更新落點</button>
+        <div id="newResult" style="margin-top: 12px; padding: 10px; background: var(--surface); border-radius: 8px; font-size: 13px; line-height: 1.65;">請點擊按鈕計算定位結果</div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content: space-between; margin-bottom: 8px;">
+          <h3 class="title-with-help">同步器 vs 3 刀標準化等效傷害 回歸散點圖 <button type="button" class="help-tip-btn" data-help="scatter" aria-label="回歸散點圖說明">?</button></h3>
+          <div class="row">
+            <select id="scatterGuildFilter" onchange="renderScatter()" style="min-width: 160px;"></select>
+            <label style="flex-direction: row; align-items: center; gap: 5px; cursor: pointer;"><input type="checkbox" id="colorByGuild" onchange="renderScatter()" /> 按聯盟分色</label>
+            <label style="flex-direction: row; align-items: center; gap: 5px; cursor: pointer;"><input type="checkbox" id="showLabels" checked onchange="renderScatter()" /> 顯示名稱</label>
+            <button type="button" class="secondary btn-sm" onclick="exportScatterPng()" title="匯出散點圖為高解析度 PNG">📷 匯出 PNG</button>
+          </div>
+        </div>
+        <div id="scatterChart" style="width: 100%; height: 470px;"></div>
+      </div>
+    </div>
+
+    <!-- Boss 權重 + 成員淨效率排行榜 -->
+    <div class="grid-2">
+      <div class="card">
+        <h3 class="title-with-help">五大弱點屬性 Boss 校正權重 <button type="button" class="help-tip-btn" data-help="bossWeight" aria-label="Boss 校正權重說明">?</button></h3>
+        <div id="bossChart" style="width: 100%; height: 310px;"></div>
+        <div id="bossTableWrap" style="margin-top: 10px;"></div>
+      </div>
+      <div class="card" id="leaderboardCard">
+        <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+          <div>
+            <h3 class="title-with-help" style="margin-bottom: 2px;">全聯盟成員淨效率排行榜 <button type="button" class="help-tip-btn" data-help="leaderboard" aria-label="成員淨效率排行榜說明">?</button></h3>
+            <div style="font-size: 12px; color: var(--muted);">點擊欄名排序；點擊任一成員列展開查看 3 刀傷害、隊伍總戰力、角色頭像星數突破與個別戰力</div>
+          </div>
+          <div class="row" gap="8px" style="gap: 8px;">
+            <button class="secondary btn-sm" id="toggleAllBtn" onclick="toggleAllDetails()">全部展開</button>
+            <button type="button" class="secondary btn-sm" onclick="exportLeaderboardPng()" title="將目前篩選與排序的排行榜匯出為 PNG 圖片">📷 匯出 PNG</button>
+            <select id="guildFilter" onchange="renderMemberTable()" style="min-width: 125px;"></select>
+            <input type="text" id="searchInput" placeholder="搜尋成員..." oninput="renderMemberTable()" style="width: 130px;" />
+          </div>
+        </div>
+        <div class="table-wrap" id="memberTableWrap">
+          <table class="leaderboard-table">
+            <colgroup>
+              <col style="width: 68px;" />
+              <col style="width: 96px;" />
+              <col style="width: 174px;" />
+              <col style="width: 78px;" />
+              <col style="width: 88px;" />
+              <col style="width: 82px;" />
+              <col style="width: 86px;" />
+              <col style="width: 122px;" />
+              <col style="width: 96px;" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th class="sortable active-sort" data-sort="rank" onclick="sortMemberTable('rank')">排名<span class="sort-arrow">▲</span></th>
+                <th class="sortable" data-sort="grp" onclick="sortMemberTable('grp')">聯盟<span class="sort-arrow">⇅</span></th>
+                <th class="sortable" data-sort="name" onclick="sortMemberTable('name')">成員名稱<span class="sort-arrow">⇅</span></th>
+                <th class="sortable" data-sort="lv" onclick="sortMemberTable('lv')">同步器<span class="sort-arrow">⇅</span></th>
+                <th class="sortable" data-sort="totalDmg" onclick="sortMemberTable('totalDmg')">總傷(B)<span class="sort-arrow">⇅</span></th>
+                <th class="sortable" data-sort="normCnt" onclick="sortMemberTable('normCnt')">正常/尾<span class="sort-arrow">⇅</span></th>
+                <th class="sortable" data-sort="eff" onclick="sortMemberTable('eff')">淨效率<span class="sort-arrow">⇅</span></th>
+                <th class="sortable" data-sort="std3Hit" onclick="sortMemberTable('std3Hit')" title="扣除 Boss 難度差異並排除尾刀後，換算為 3 刀基準 Boss 的等效總傷害（對應散點圖 Y 軸）">標準化3刀(B)<span class="sort-arrow">⇅</span></th>
+                <th class="sortable" data-sort="tier" onclick="sortMemberTable('tier')">評級<span class="sort-arrow">⇅</span></th>
+              </tr>
+            </thead>
+            <tbody id="memberTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- 全聯盟出刀總覽表（支援點擊標題收折） -->
+    <div class="card" id="overviewCard">
+      <div class="row" style="justify-content: space-between; margin-bottom: 10px;" id="overviewHeaderRow">
+        <div class="collapsible-header" id="overviewTitleToggle" onclick="toggleCardSection('overview')" title="點擊收起或展開「全聯盟出刀總覽表」">
+          <h3 class="title-with-help" style="margin-bottom: 2px;"><span class="collapse-chevron">▼</span>全聯盟出刀總覽表（五大 Boss ＋ 第 6 欄第四階段無限）<button type="button" class="help-tip-btn" data-help="overview" onclick="event.stopPropagation()" aria-label="出刀總覽表說明">?</button><span class="collapse-hint">點擊收起</span></h3>
+          <div style="font-size: 12px; color: var(--muted); padding-left: 16px;">點擊任意欄名可排序；可拖曳前 5 欄常規王表頭（⠿）調整順序，第 6 欄「♾ 無限」固定最右側；滑鼠移至任一刀可預覽完整 5 人頭像</div>
+        </div>
+        <div class="row" style="gap: 8px;" id="overviewControls">
+          <select id="overviewGuildFilter" onchange="renderOverviewMatrix()" style="min-width: 130px;"></select>
+          <select id="overviewUnitSelect" onchange="renderOverviewMatrix()">
+            <option value="B">單位：B (十億)</option>
+            <option value="M">單位：M (百萬整數)</option>
+          </select>
+          <label id="toggleOverviewAvatarsLabel" style="flex-direction: row; align-items: center; gap: 5px; cursor: pointer; background: var(--btn-sec-bg, #334155); color: var(--text); padding: 5px 10px; border-radius: 8px; font-weight: 700; font-size: 12px;" title="預設關閉以保持版面精簡，需要時請自行勾選"><input type="checkbox" id="toggleOverviewAvatarsChk" onchange="toggleOverviewAvatars(this.checked)" /> 🖼️ 隊伍頭像預覽</label>
+          <button type="button" class="secondary btn-sm" id="resetOrderBtn" onclick="resetBossOrder()" title="恢復五個王的預設欄位順序">↺ 重設王順序</button>
+          <button type="button" class="secondary btn-sm" id="toggleAttrBtn" onclick="toggleAttrPanel()">⚙️ Boss 弱點屬性</button>
+          <button type="button" class="secondary btn-sm" id="toggleOverviewFullBtn" onclick="toggleOverviewFull()">完整展開</button>
+        </div>
+      </div>
+      <div id="overviewSectionBody">
+        <div id="attrPanel" class="attr-panel hidden"></div>
+        <div id="overviewLegend" class="row" style="gap: 8px; margin-bottom: 10px; font-size: 12px;"></div>
+        <div class="overview-wrap" id="overviewWrap"><table class="overview-table" id="overviewTable"></table></div>
+      </div>
+    </div>
+
+    <!-- 全成員淨效率橫向柱狀圖（支援點擊標題收折 + 延遲渲染） -->
+    <div class="card" id="effBarCard">
+      <div class="row" style="justify-content: space-between; margin-bottom: 10px;" id="effBarHeaderRow">
+        <div class="collapsible-header" id="effBarTitleToggle" onclick="toggleCardSection('effBar')" title="點擊收起或展開「全成員淨效率橫向柱狀圖」">
+          <h3 class="title-with-help" style="margin-bottom: 2px;"><span class="collapse-chevron">▼</span>全成員淨效率橫向柱狀圖 <button type="button" class="help-tip-btn" data-help="effBar" onclick="event.stopPropagation()" aria-label="淨效率柱狀圖說明">?</button><span class="collapse-hint">點擊收起</span></h3>
+          <div style="font-size: 12px; color: var(--muted); padding-left: 16px;">依淨效率由高至低完整展開排列；捲動至此區域自動繪製，滑鼠移至柱狀條可查看成員明細</div>
+        </div>
+        <div class="row" id="effBarControls">
+          <select id="effBarGuildFilter" onchange="requestEffBarRender()" style="min-width: 145px;"></select>
+          <label style="flex-direction: row; align-items: center; gap: 5px; cursor: pointer;"><input type="checkbox" id="effBarColorByGuild" onchange="requestEffBarRender()" /> 按聯盟分色</label>
+          <label style="flex-direction: row; align-items: center; gap: 5px; cursor: pointer;"><input type="checkbox" id="effBarShowNames" checked onchange="requestEffBarRender()" /> 顯示 Y 軸名稱</label>
+          <button type="button" class="secondary btn-sm" onclick="exportEffBarPng()" title="匯出柱狀圖為高解析度 PNG">📷 匯出 PNG</button>
+        </div>
+      </div>
+      <div id="effBarSectionBody">
+        <div class="eff-bar-wrap"><div id="effBarChart" class="lazy-placeholder" style="width: 100%; min-height: 360px;">向下捲動至此處自動載入圖表...</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 右側浮動「未滿 3 刀 / 缺刀追蹤」部件 -->
+<div id="missingHitsDock" class="missing-dock is-minimized hidden"></div>
+
+<!-- 整頁拖曳檔案上傳覆蓋層 -->
+<div id="dropOverlay" class="drop-overlay hidden">
+  <div class="drop-overlay-box">
+    <div style="font-size: 38px; margin-bottom: 8px;">➕📂</div>
+    <div style="font-size: 20px; font-weight: 800; color: var(--accent); margin-bottom: 6px;">放開滑鼠將聯盟戰 CSV 疊加匯入</div>
+    <div style="font-size: 13px; color: var(--muted);">新拖入的檔案將自動與現有資料合併（支援多個分團同時比較）</div>
+  </div>
+</div>
+
+<!-- 總覽表懸浮隊伍預覽卡片 -->
+<div id="hitHoverPopover" class="hover-popover hidden"></div>
+
+<!-- 新手導覽與使用說明彈窗（看過一次自動縮小至右上角「使用說明」按鈕） -->
+<div id="guideModalBackdrop" class="guide-modal-backdrop hidden" onclick="if(event.target===this) closeGuideModal()">
+  <div class="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+    <div class="guide-modal-hdr">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span style="font-size:18px;">📘</span>
+        <strong id="guideModalTitle" style="font-size:15.5px;">使用指南與功能總覽</strong>
+      </div>
+      <button type="button" class="secondary btn-sm" style="padding:4px 10px;font-size:12px;" onclick="closeGuideModal()" title="縮小至右上角使用說明按鈕">✕ 縮小</button>
+    </div>
+
+    <div class="guide-modal-body">
+      <div class="guide-section bm-section">
+        <div class="guide-section-title">🔖 Blablalink 聯盟戰 Day 2 Hard 一鍵抓取書籤工具（Bookmarklet）</div>
+        <div class="bm-drag-hint">安裝方式：<strong>按住下方藍色按鈕直接拖曳到瀏覽器書籤列</strong>（若未顯示書籤列請按 <code>Ctrl+Shift+B</code> / <code>Cmd+Shift+B</code>），或點擊「複製書籤程式碼」手動新增書籤並貼入網址欄。</div>
+
+        <div class="bm-actions">
+          <a id="bookmarkletDragLink" class="bm-drag-btn" draggable="true" href="#" title="按住滑鼠左鍵不放，直接拖曳至瀏覽器書籤列">🔖 抓取妮姬聯盟戰 Day2 Hard</a>
+          <button type="button" id="copyBookmarkletBtn" class="secondary btn-sm" onclick="copyBookmarkletCode()">📋 複製書籤程式碼</button>
+          <button type="button" id="toggleBmPreviewBtn" class="secondary btn-sm" onclick="toggleBookmarkletPreview()">👁️ 檢視程式碼</button>
+          <a class="bm-link-btn" href="https://www.blablalink.com/" target="_blank" rel="noopener noreferrer" title="開啟官方 Blablalink 網站">🌐 前往 Blablalink ↗</a>
+        </div>
+
+        <div id="bmStatusMsg" class="bm-status-msg hidden"></div>
+        <textarea id="bmCodePreview" class="bm-code-preview hidden" readonly onclick="this.select()" aria-label="Bookmarklet 程式碼預覽"></textarea>
+
+        <div class="bm-avatar-warn">
+          <strong>⚠️ 成功抓取角色頭像必做步驟（重要）：</strong><br/>
+          若要讓書籤成功抓取每刀 5 人<strong>角色頭像</strong>，請務必先在 Blablalink 進入「<strong>妮姬圖鑑</strong>」頁面，並將頁面<strong>一路滾動到最底部</strong>，讓所有角色頭像圖片完整載入完成後，再點擊書籤執行抓取！（若跳過此步驟，匯出的 CSV 仍會有傷害與戰力，但角色頭像可能為空或顯示不全。）
+        </div>
+
+        <ol class="guide-list" style="margin-top:6px;">
+          <li><strong>加入書籤</strong>：將上方「<strong>🔖 抓取妮姬聯盟戰 Day2 Hard</strong>」按鈕拖到書籤列；或複製程式碼後在書籤列右鍵「新增書籤」，名稱自訂、網址貼上程式碼。</li>
+          <li><strong>登入官方站</strong>：前往 <a href="https://www.blablalink.com/" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-weight:700;">Blablalink 官網 (blablalink.com)</a> 登入你的遊戲帳號，並確認網頁語言為<strong>繁體中文</strong>（避免角色名退回韓文表）。</li>
+          <li><strong>載入角色頭像</strong>：開啟「<strong>妮姬圖鑑</strong>」並<strong>滾動到底部</strong>載入所有角色頭像（亦可點進聯盟突襲頁面確認戰績載入）。</li>
+          <li><strong>點擊書籤匯出（支援當期／歷史雙模）</strong>：停留在該 Blablalink 分頁點擊書籤列上的工具。當期有出刀紀錄時會直接抓取當期；若非聯盟戰期間或當期尚無紀錄，會自動探測並回溯最新有紀錄的歷史期數。等待右下角進度跑完即會自動下載 <code>聯盟名_Day2_Hard_聯盟戰_日期.csv</code>（歷史期數檔名會自動加上 <code>_第N期</code> 與結算日）。</li>
+          <li><strong>拖入分析</strong>：將下載的 CSV 直接拖曳進本網頁任意位置，即可生成回歸散點圖、淨效率排行與 5 人頭像卡片。</li>
+        </ol>
+      </div>
+
+      <div class="guide-section">
+        <div class="guide-section-title">🚀 新手 3 步驟快速上手</div>
+        <ul class="guide-list">
+          <li><strong>直接拖曳匯入（支援多檔合併）</strong>：直接將聯盟戰 CSV / XLSX 檔案從桌面拖曳到網頁<strong>任意位置</strong>即可分析；繼續拖入第二份分團檔案會<strong>自動疊加合併</strong>，不會覆蓋既有資料。</li>
+          <li><strong>無檔案先體驗</strong>：可點擊下方「載入範例數據」或右上角按鈕，立即體驗完整回歸圖表、隊伍頭像與星數突破展示。</li>
+          <li><strong>截圖保護與匯出</strong>：分享戰報前可點右上角「<strong>👁️ 隱藏成員名稱</strong>」一鍵匿名；散點圖、排行榜與柱狀圖均提供「<strong>📷 匯出 PNG</strong>」。</li>
+        </ul>
+      </div>
+
+      <div class="guide-section">
+        <div class="guide-section-title">✨ 核心分析與 QoL 實用功能</div>
+        <div class="guide-grid">
+          <div class="guide-feature-item">
+            <strong>📊 公平對數線性回歸</strong>
+            <span>自動排除尾刀，校正「同步器等級」與「五王難度差異」，算出公正的淨效率與標準化 3 刀傷害。</span>
+          </div>
+          <div class="guide-feature-item">
+            <strong>🔄 多聯盟合併 / 獨立切換</strong>
+            <span>頂部「回歸計算範圍」可在全部聯盟合併建模與單一分團獨立建模間即時切換。</span>
+          </div>
+          <div class="guide-feature-item">
+            <strong>★ 新成員即時落點定位</strong>
+            <span>輸入應募者等級與三刀傷害，即時預測評級與排名，並在散點圖／柱狀圖以紅星標示。</span>
+          </div>
+          <div class="guide-feature-item">
+            <strong>🧩 互動式出刀總覽矩陣</strong>
+            <span>點欄名排序、按住 ⠿ 拖曳前五王順序、懸停看 5 人頭像戰力，底列自動加計 Normal 50 王血量。</span>
+          </div>
+          <div class="guide-feature-item">
+            <strong>⚠️ 右下角缺刀追蹤面板</strong>
+            <span>展開右下角浮動膠囊可檢視未滿 3 刀名單、點擊直接跳轉展開，並一鍵複製缺刀提醒。</span>
+          </div>
+          <div class="guide-feature-item">
+            <strong>🎨 護眼配色與板塊收折</strong>
+            <span>右上角 5 組護眼主題色自動保存；「出刀總覽表」與「淨效率柱狀圖」點標題即可摺疊。</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="guide-section">
+        <div class="guide-section-title">💡 容易錯過的細節小技巧</div>
+        <ul class="guide-list">
+          <li>每個板塊標題旁都有 <strong>?</strong> 按鈕——<strong>滑鼠懸停</strong>可快速看重點，<strong>點擊</strong>可釘選展開方便閱讀。</li>
+          <li>在排行榜展開成員後，滑鼠停在<strong>傷害數字</strong>上可查看完整精確傷害，停在<strong>角色頭像</strong>上可看角色名稱與精確戰力。</li>
+          <li>出刀總覽表最底列點擊 <strong>⚙️ 35.07B</strong> 可自訂或重設 Normal 50 王總血量；若 CSV 欄位未自動對應，可點右上角「<strong>⚙️ 欄位設定</strong>」調整。</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="guide-modal-ftr">
+      <label class="guide-dontshow-label">
+        <input type="checkbox" id="guideDontShowChk" checked />
+        <span>看完後自動縮小，下次開啟不再自動彈出</span>
+      </label>
+      <div class="row" style="gap:8px;">
+        <button type="button" id="guideLoadSampleBtn" class="secondary btn-sm" onclick="closeGuideModal(); if(!model) loadSampleData();">載入範例體驗</button>
+        <button type="button" class="btn-sm" onclick="closeGuideModal()">我知道了，開始使用 ✓</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 全域板塊說明懸停/釘選提示卡 -->
+<div id="sectionHelpPopover" class="help-popover hidden" role="tooltip"></div>
+
+<!-- 內嵌聯盟戰抓取書籤原始碼（純文字容器，避免 HTML 跳脫損壞） -->
+<script type="text/plain" id="bookmarkletSource">javascript:(function(){var box=document.createElement("div");box.style.cssText="position:fixed;z-index:2147483647;right:16px;bottom:16px;padding:14px 18px;background:rgb(15,23,42);color:rgb(248,250,252);border:1px solid rgb(51,65,85);font:14px/1.6 system-ui,sans-serif;border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.5);max-width:420px;white-space:pre-line";document.body.appendChild(box);function say(t){box.textContent=t;}function done(t,ms){say(t);setTimeout(function(){if(box&&box.parentNode)box.remove();},ms||12000);}if(!location.hostname||location.hostname.indexOf("blablalink.com")===-1){done("請先前往已登入的 blablalink.com 分頁再執行此書籤！",8000);return;}var BASE="https://api.blablalink.com/api/";var FALLBACK_DB_URL="https://sg-tools-cdn.blablalink.com/jz-26/ww-14/c4619ec83335bcfd7b23e43600520dc7.json";var COMMON={game_id:"16",area_id:"tw",source:"pc_web",intl_game_id:"29157",language:"zh-TW",env:"prod"};var pageImgByResId=new Map();var pageImgByTid=new Map();var pageImgByName=new Map();var domImgCandidates=[];function post(path,body){return fetch(BASE+path,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json","X-Channel-Type":"2","X-Language":"zh-TW","X-Common-Params":JSON.stringify(COMMON)},body:JSON.stringify(body||{})}).then(function(r){return r.json();});}function isCodeLike(str){if(!str)return true;var s=String(str).trim();if(!s)return true;if(/^\d+$/.test(s))return true;if(!/[\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]/.test(s)){if(/^[a-z0-9_.:/-]+$/i.test(s)&&(/[/_:]/.test(s)||/^(char|nikke|localize|c\d{3}|id_|ui_)/i.test(s)))return true;}return false;}function scoreText(str){if(!str||isCodeLike(str))return 0;if(/[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F\u3040-\u30FF]/.test(str))return 1;if(/[\u4E00-\u9FFF]/.test(str))return 4;return 2;}function toResId(raw){if(raw==null||raw==="")return "";var s=String(raw).trim();if(!s)return "";var m=s.match(/^(?:(?:mi|si)_)?c(\d{1,4})(?:_\d{2}.*)?$/i);if(m)return String(Number(m[1]));if(/^\d{1,5}$/.test(s)){var n=Number(s);if(n>0&&n<100000)return String(n);}return "";}function extractResId(o){if(!o||typeof o!=="object")return "";var keys=["resource_id","res_id","char_resource_id","resourceId","resId"];for(var i=0;i<keys.length;i++){var r=toResId(o[keys[i]]);if(r)return r;}return "";}function isValidAvatarUrl(u){if(!u||typeof u!=="string")return false;var s=u.trim();if(!/^https?:\/\//i.test(s))return false;if(!/\.(webp|png|jpg|jpeg|gif)(\?|$)/i.test(s))return false;if(/\/character\/(?:mi|si)\/(?:mi|si)_c\d+_00_s\./i.test(s))return false;if(/(logo|banner|favicon|sprite|emoji|sticker|weapon|skill|burst|cube|boss|element|class|frame|border|bg_|background|grade|rarity)/i.test(s))return false;return true;}function scoreAvatarUrl(url,keyHint){var sc=10;var u=String(url||"").toLowerCase();var k=String(keyHint||"").toLowerCase();if(/sg-tools-cdn\.blablalink\.com\/[a-z0-9]{2}-\d{2}\/[a-z0-9]{2}-\d{2}\/[a-f0-9]{32}\.webp/i.test(u))sc+=120;else if(/blablalink\.com/.test(u)&&/\.webp(\?|$)/i.test(u))sc+=90;else if(/blablalink\.com/.test(u))sc+=60;if(/(mi_|_mi|mini|small|head|face|avatar|square|thumb|list|icon)/.test(k))sc+=40;if(/(si_|_si|stand|full|body|vertical|card|detail)/.test(k))sc-=25;return sc;}function normalizeImgUrl(val){if(!val)return "";if(typeof val==="object"&&!Array.isArray(val)){val=val.mi||val.avatar||val.avatar_url||val.head_icon||val.small||val.mini||val.square||val.icon||val.thumb||val.url||val.src||val.img||val.image||val.default||"";}if(typeof val!=="string")return "";var s=val.trim();if(!s)return "";if(s.indexOf("//")===0)s="https:"+s;else if(s[0]==="/"&&/\.(webp|png|jpg|jpeg|gif)(\?|$)/i.test(s))s="https://sg-tools-cdn.blablalink.com"+s;else if(/^[a-z0-9]{2}-\d{2}\/[a-z0-9]{2}-\d{2}\/[a-f0-9]{32}\.(webp|png|jpg|jpeg)$/i.test(s))s="https://sg-tools-cdn.blablalink.com/"+s;if(!isValidAvatarUrl(s))return "";return s;}function extractAvatar(o,depth){if(!o||typeof o!=="object"||(depth||0)>2)return "";var bestUrl="",bestSc=-1;function consider(val,kHint){var u=normalizeImgUrl(val);if(!u)return;var sc=scoreAvatarUrl(u,kHint);if(sc>bestSc){bestSc=sc;bestUrl=u;}}var priorityKeys=["avatar","avatar_url","head_avatar","char_avatar","head_icon","face_icon","char_icon","square_icon","small_icon","mini_icon","mi_icon","mi","head_img","char_img","small_img","list_icon","icon","icon_url","icon_path","thumb","thumbnail","face","portrait","img","img_url","image","pic","pic_url","photo","cover"];for(var i=0;i<priorityKeys.length;i++){if(o[priorityKeys[i]]!=null)consider(o[priorityKeys[i]],priorityKeys[i]);}var ks=Object.keys(o);for(var j=0;j<ks.length;j++){var k=ks[j];var kl=k.toLowerCase();var v=o[k];if(/(skill|weapon|burst|bg|banner|full|body|stand|stage|boss|monster|equip|cube|item|frame|spine|live2d)/.test(kl))continue;if(typeof v==="string"){if(/blablalink\.com/i.test(v)||/\.(webp|png|jpg|jpeg)(\?|$)/i.test(v))consider(v,kl);}else if(v&&typeof v==="object"&&!Array.isArray(v)&&(depth||0)<2){if(/(avatar|head|face|icon|thumb|img|image|pic|media|asset|skin|resource)/i.test(kl)){var sub=extractAvatar(v,(depth||0)+1);if(sub)consider(sub,kl);}}}return bestUrl;}function extractFrameworkMeta(el){var res={tid:"",resId:"",name:""};var cur=el;for(var up=0;up<6&&cur;up++){try{var keys=Object.keys(cur);for(var i=0;i<keys.length;i++){var k=keys[i];if(k.indexOf("__reactProps$")===0||k.indexOf("__reactFiber$")===0||k.indexOf("__vueParentComponent")===0){var obj=cur[k];var seenObjs=[];(function walk(node,d){if(!node||typeof node!=="object"||d>4||seenObjs.indexOf(node)!==-1)return;seenObjs.push(node);if(node.tid&&!res.tid){var t=toNumStr(node.tid);if(t)res.tid=t;}if(!res.resId){var r=extractResId(node);if(r)res.resId=r;}if(!res.name){var n=extractName(node);if(n&&n.score>=4)res.name=n.text;}var nks=Object.keys(node);for(var ni=0;ni<nks.length;ni++){var nk=nks[ni];if(nk==="children"||nk==="stateNode"||nk==="return"||nk==="alternate"||nk==="_owner")continue;var nv=node[nk];if(nv&&typeof nv==="object")walk(nv,d+1);}})(obj,0);}}}catch(_){}cur=cur.parentElement;}return res;}function scanPageImages(){try{var imgs=document.querySelectorAll("img");for(var j=0;j<imgs.length;j++){var im=imgs[j];var rawSrc=im.currentSrc||im.src||im.getAttribute("data-src")||"";if(rawSrc.indexOf("//")===0)rawSrc="https:"+rawSrc;if(!isValidAvatarUrl(rawSrc))continue;var alt=(im.alt||im.title||"").trim();if(scoreText(alt)>=2&&!pageImgByName.has(alt))pageImgByName.set(alt,rawSrc);var meta=extractFrameworkMeta(im);if(meta.tid&&!pageImgByTid.has(meta.tid))pageImgByTid.set(meta.tid,rawSrc);if(meta.resId&&!pageImgByResId.has(meta.resId))pageImgByResId.set(meta.resId,rawSrc);if(meta.name&&!pageImgByName.has(meta.name))pageImgByName.set(meta.name,rawSrc);var texts=[];var p=im.parentElement;for(var step=0;step<4&&p;step++){var tx=(p.innerText||"").trim();if(tx&&tx.length<=120)texts.push(tx);p=p.parentElement;}domImgCandidates.push({url:rawSrc,texts:texts});}}catch(_){}}function pickFromField(val){if(!val)return null;if(typeof val==="string"){var s=val.trim();var sc=scoreText(s);return sc>0?{text:s,score:sc}:null;}if(typeof val!=="object"||Array.isArray(val))return null;var map={};var ks=Object.keys(val);for(var i=0;i<ks.length;i++){var v=val[ks[i]];if(typeof v==="string"&&v.trim())map[ks[i].toLowerCase().replace(/_/g,"-")]=v.trim();}var twKeys=["zh-tw","zh-hant","zh-hant-tw","tw","tc","zh-hk"];for(var j=0;j<twKeys.length;j++){if(map[twKeys[j]]&&!isCodeLike(map[twKeys[j]]))return{text:map[twKeys[j]],score:5};}var cnKeys=["zh-cn","zh-hans","zh","cn","sc"];for(var c=0;c<cnKeys.length;c++){if(map[cnKeys[c]]&&!isCodeLike(map[cnKeys[c]]))return{text:map[cnKeys[c]],score:4};}var directKeys=["name","value","text","label"];for(var d=0;d<directKeys.length;d++){var dv=map[directKeys[d]];if(dv){var dsc=scoreText(dv);if(dsc>0)return{text:dv,score:dsc};}}var fbKeys=["en","ja","jp","ko","kr"];for(var k=0;k<fbKeys.length;k++){var fv=map[fbKeys[k]];if(fv){var fsc=scoreText(fv);if(fsc>0)return{text:fv,score:fsc};}}return null;}function extractName(o){if(!o||typeof o!=="object")return null;var best=null;function tryCand(c){if(c&&c.score>0&&(!best||c.score>best.score))best=c;}if(typeof o.name_tw==="string"&&o.name_tw.trim()&&!isCodeLike(o.name_tw))tryCand({text:o.name_tw.trim(),score:5});var fields=[o.name_localvalues,o.name_localkey,o.local_name,o.name_localvalue,o.char_name,o.boss_name,o.name];for(var i=0;i<fields.length;i++)tryCand(pickFromField(fields[i]));return best;}function toNumStr(raw){if(raw==null||raw==="")return "";var s=String(raw).trim();return /^\d+$/.test(s)?String(Number(s)):"";}function mod100(n){var fn=Math.floor(n);return fn-Math.floor(fn/100)*100;}function mod10(n){var fn=Math.floor(n);return fn-Math.floor(fn/10)*10;}function hasCharMeta(o){if(!o||typeof o!=="object")return false;return (o.name_code!=null||o.resource_id!=null||o.use_burst_skill!=null||o.burst_step!=null||o.burst!=null||o.class!=null||o.weapon_type!=null||o.weapon!=null||o.corporation!=null||o.squad!=null||o.original_rare!=null||o.rarity!=null||o.grade_core_id!=null||o.shot_id!=null);}function isNonCharObj(o){if(!o||typeof o!=="object")return false;var hasStrictChar=(o.use_burst_skill!=null||o.burst_step!=null||o.corporation!=null||o.original_rare!=null||o.grade_core_id!=null);if(hasStrictChar)return false;if(o.skill_type!=null||o.skill_cooltime!=null||o.skill_value!=null||o.monster_id!=null||o.boss_id!=null||o.equip_type!=null||o.item_type!=null||o.stage_id!=null||o.cube_id!=null)return true;return false;}function collectRecords(raw,out,resIdImgMap,depth){if(!raw||typeof raw!=="object"||depth>7)return;if(Array.isArray(raw)){for(var i=0;i<raw.length;i++){var it=raw[i];if(!it||typeof it!=="object")continue;if(Array.isArray(it)){collectRecords(it,out,resIdImgMap,depth+1);continue;}if(!isNonCharObj(it)){var nm=extractName(it);var av=extractAvatar(it,0);var resId=extractResId(it);var nc=toNumStr(it.name_code);var td=toNumStr(it.tid);var id=toNumStr(it.id);var cid=toNumStr(it.character_id||it.char_id||it.nikke_id||it.role_id||it.unit_id);var rid=toNumStr(it.resource_id);if(resId&&av){var rSc=scoreAvatarUrl(av,"");var curR=resIdImgMap.get(resId);if(!curR||rSc>curR.score)resIdImgMap.set(resId,{url:av,score:rSc});}if(rid&&Number(rid)<10000)rid="";if((nm||av||resId)&&(nc||td||id||cid||rid)){out.push({nameCode:nc,tid:td,id:id,key:"",charId:cid||rid,resId:resId,text:nm?nm.text:"",score:nm?nm.score:0,avatar:av,meta:hasCharMeta(it)?1:0});}}var subKeys=Object.keys(it);for(var si=0;si<subKeys.length;si++){var sv=it[subKeys[si]];if(sv&&typeof sv==="object")collectRecords(sv,out,resIdImgMap,depth+1);}}return;}var keys=Object.keys(raw);for(var j=0;j<keys.length;j++){var k=keys[j];var v=raw[k];var keyNum=/^\d+$/.test(k)?String(Number(k)):"";var keyResId=toResId(k);if(typeof v==="string"){var trimmed=v.trim();var strImg=normalizeImgUrl(trimmed);if(strImg&&(keyNum||keyResId)){if(keyResId){var kSc=scoreAvatarUrl(strImg,k);var curK=resIdImgMap.get(keyResId);if(!curK||kSc>curK.score)resIdImgMap.set(keyResId,{url:strImg,score:kSc});}if(keyNum)out.push({nameCode:"",tid:"",id:"",key:keyNum,charId:"",resId:keyResId,text:"",score:0,avatar:strImg,meta:0});}else if(keyNum){var strScore=scoreText(trimmed);if(strScore>0)out.push({nameCode:"",tid:"",id:"",key:keyNum,charId:"",resId:"",text:trimmed,score:strScore,avatar:"",meta:0});}continue;}if(!v||typeof v!=="object")continue;if(Array.isArray(v)){collectRecords(v,out,resIdImgMap,depth+1);continue;}if(!isNonCharObj(v)){var nm2=extractName(v);var av2=extractAvatar(v,0);var resId2=extractResId(v)||keyResId;var nc2=toNumStr(v.name_code);var td2=toNumStr(v.tid);var id2=toNumStr(v.id);var cid2=toNumStr(v.character_id||v.char_id||v.nikke_id||v.role_id||v.unit_id);var rid2=toNumStr(v.resource_id);if(resId2&&av2){var rSc2=scoreAvatarUrl(av2,k);var curR2=resIdImgMap.get(resId2);if(!curR2||rSc2>curR2.score)resIdImgMap.set(resId2,{url:av2,score:rSc2});}if(rid2&&Number(rid2)<10000)rid2="";if((nm2||av2||resId2)&&(nc2||td2||id2||keyNum||cid2||rid2)){out.push({nameCode:nc2,tid:td2,id:id2,key:keyNum,charId:cid2||rid2,resId:resId2,text:nm2?nm2.text:"",score:nm2?nm2.score:0,avatar:av2,meta:hasCharMeta(v)?1:0});}}collectRecords(v,out,resIdImgMap,depth+1);}}function mergeJson(raw,exactTidMap,unitBaseMap,familyMap,resIdImgMap,neededTids,neededBaseIds,neededFamIds,isFallback,sourceUrl){var recs=[];var beforeResImgs=resIdImgMap.size;collectRecords(raw,recs,resIdImgMap,0);var addedResImgs=resIdImgMap.size-beforeResImgs;if(!recs.length&&!addedResImgs)return null;var metaCount=0;for(var m=0;m<recs.length;m++)metaCount+=recs[m].meta;var isMetaTable=(metaCount>=Math.max(1,Math.floor(recs.length*0.25)));function evalField(field){var baseHits=new Set(),tidHits=new Set(),famHits=new Set(),validCount=0;for(var i=0;i<recs.length;i++){var val=recs[i][field];if(!val)continue;validCount++;var num=Number(val);if(neededTids.has(val))tidHits.add(val);if(neededBaseIds.has(val))baseHits.add(val);if(neededFamIds.has(val))famHits.add(val);if(num>=10000){var b=String(Math.floor(num/100));if(neededBaseIds.has(b))baseHits.add(b);if(num>=100000){var f=String(Math.floor(num/1000));if(neededFamIds.has(f))famHits.add(f);}}}return{field:field,baseHits:baseHits.size,tidHits:tidHits.size,famHits:famHits.size,validCount:validCount};}var candidates=["tid","id","key","charId","nameCode"];var chosen=null;var minHits=neededBaseIds.size?Math.min(2,neededBaseIds.size):1;for(var ci=0;ci<candidates.length;ci++){var ev=evalField(candidates[ci]);if(ev.baseHits<minHits&&ev.tidHits<minHits&&ev.famHits<minHits)continue;if(!chosen){chosen=ev;continue;}var evScore=ev.tidHits*10+ev.baseHits*6+ev.famHits*2+(ev.field==="tid"||ev.field==="id"?3:0);var chScore=chosen.tidHits*10+chosen.baseHits*6+chosen.famHits*2+(chosen.field==="tid"||chosen.field==="id"?3:0);if(evScore>chScore)chosen=ev;}if(!chosen&&isFallback&&recs.length>=50){for(var fi=0;fi<candidates.length;fi++){var fev=evalField(candidates[fi]);if(fev.validCount>=50){chosen=fev;break;}}}if(!chosen)return addedResImgs>0?{url:sourceUrl,field:"resIdImg",baseHits:0,tidHits:0,written:addedResImgs,meta:false}:null;var hitRatio=neededBaseIds.size?(chosen.baseHits/neededBaseIds.size):0;var fieldBonus=(chosen.field==="tid"||chosen.field==="id")?2:(chosen.field==="key"?1:0);function put(mapObj,key,text,score,avatar,resId,extraBonus){if(!key||(!text&&!avatar&&!resId))return;var baseRank=(isMetaTable?2000:0)+fieldBonus*300+(extraBonus||0)+(isFallback?0:100)+Math.round(hitRatio*50);var cur=mapObj.get(key)||{text:"",score:0,nameRank:-1,avatar:"",avRank:-1,resId:"",resRank:-1};if(text&&score>0){var nRank=score*10000+baseRank;if(nRank>cur.nameRank){cur.text=text;cur.score=score;cur.nameRank=nRank;}}if(avatar){var aRank=baseRank+scoreAvatarUrl(avatar,"");if(aRank>cur.avRank){cur.avatar=avatar;cur.avRank=aRank;}}if(resId){var rRank=baseRank+(isMetaTable?500:0);if(rRank>cur.resRank){cur.resId=resId;cur.resRank=rRank;}}mapObj.set(key,cur);}var written=0;for(var p=0;p<recs.length;p++){var r=recs[p];var val=r[chosen.field];if(!val)continue;var num=Number(val);written++;if(num>=10000){put(exactTidMap,val,r.text,r.score,r.avatar,r.resId,50);var b4=Math.floor(num/100);put(unitBaseMap,String(b4),r.text,r.score,r.avatar,r.resId,30);if(num>=100000){var f3=String(Math.floor(num/1000));var isDefaultVariant=(mod10(b4)===0);put(familyMap,f3,r.text,r.score,r.avatar,r.resId,isDefaultVariant?20:0);}else{put(familyMap,String(b4),r.text,r.score,r.avatar,r.resId,15);}}else if(num>=100){put(unitBaseMap,val,r.text,r.score,r.avatar,r.resId,20);if(num>=1000&&mod10(num)===0)put(familyMap,String(Math.floor(num/10)),r.text,r.score,r.avatar,r.resId,10);else if(num<1000)put(familyMap,val,r.text,r.score,r.avatar,r.resId,10);}if(r.nameCode){var ncNum=Number(r.nameCode);var isDefNc=(num<100000||mod10(Math.floor(num/100))===0);if(ncNum>0)put(familyMap,r.nameCode,r.text,r.score,r.avatar,r.resId,isDefNc?10:0);}}return{url:sourceUrl,field:chosen.field,baseHits:chosen.baseHits,tidHits:chosen.tidHits,written:written,resImgs:addedResImgs,meta:isMetaTable};}function formatLB(tid){var n=Number(tid);if(!isFinite(n)||n<100)return "";var c=mod100(n);if(c<=0)return "";if(c<=4)return (c-1)+"★";if(c===11)return "核+7(MAX)";return "核+"+(c-4);}function parseBossAttr(x){var CODE_MAP={HSTA:{weak:"水冷",self:"燃燒"},PSID:{weak:"電擊",self:"水冷"},ZEUS:{weak:"鐵甲",self:"電擊"},ZUES:{weak:"鐵甲",self:"電擊"},DMTR:{weak:"風壓",self:"鐵甲"},ANMI:{weak:"燃燒",self:"風壓"}};var ELEM_TEXT_MAP={"燃燒":CODE_MAP.HSTA,"燃烧":CODE_MAP.HSTA,"灼熱":CODE_MAP.HSTA,"작열":CODE_MAP.HSTA,"fire":CODE_MAP.HSTA,"水冷":CODE_MAP.PSID,"수냉":CODE_MAP.PSID,"water":CODE_MAP.PSID,"電擊":CODE_MAP.ZEUS,"电击":CODE_MAP.ZEUS,"電撃":CODE_MAP.ZEUS,"전격":CODE_MAP.ZEUS,"electric":CODE_MAP.ZEUS,"鐵甲":CODE_MAP.DMTR,"铁甲":CODE_MAP.DMTR,"鉄甲":CODE_MAP.DMTR,"철갑":CODE_MAP.DMTR,"iron":CODE_MAP.DMTR,"風壓":CODE_MAP.ANMI,"风压":CODE_MAP.ANMI,"風圧":CODE_MAP.ANMI,"풍압":CODE_MAP.ANMI,"wind":CODE_MAP.ANMI};var ELEM_ID_MAP={"100001":CODE_MAP.HSTA,"200001":CODE_MAP.PSID,"300001":CODE_MAP.ANMI,"400001":CODE_MAP.ZEUS,"500001":CODE_MAP.DMTR};var candidates=[];function collectStrs(v){if(!v)return;if(typeof v==="string"){candidates.push(v);return;}if(typeof v==="object"){var ks=Object.keys(v);for(var i=0;i<ks.length;i++){if(typeof v[ks[i]]==="string")candidates.push(v[ks[i]]);}}}collectStrs(x&&x.name_localvalues);collectStrs(x&&x.name_localkey);collectStrs(x&&x.name);collectStrs(x&&x.boss_name);collectStrs(x&&x.monster_name);var combined=candidates.filter(Boolean).join(" ");var bracketRe=/[\[\(【（]([^\]\)】）]{2,20})[\]\)】）]/g;var bm;while((bm=bracketRe.exec(combined))!==null){var inner=bm[1].trim();var norm=inner.replace(/[^A-Za-z]/g,"").toUpperCase();if(CODE_MAP[norm])return CODE_MAP[norm];var lowInner=inner.toLowerCase();if(ELEM_TEXT_MAP[lowInner])return ELEM_TEXT_MAP[lowInner];if(ELEM_TEXT_MAP[inner])return ELEM_TEXT_MAP[inner];}var inlineRe=/\b(H\.?\s*S\.?\s*T\.?\s*A\.?|P\.?\s*S\.?\s*I\.?\s*D\.?|Z\.?\s*E\.?\s*U\.?\s*S\.?|Z\.?\s*U\.?\s*E\.?\s*S\.?|D\.?\s*M\.?\s*T\.?\s*R\.?|A\.?\s*N\.?\s*M\.?\s*I\.?)\b/i;var im=combined.match(inlineRe);if(im){var inorm=im[1].replace(/[^A-Za-z]/g,"").toUpperCase();if(CODE_MAP[inorm])return CODE_MAP[inorm];}var rawElems=[x&&x.element_id,x&&x.element,x&&x.boss_element,x&&x.attribute,x&&x.code];for(var ei=0;ei<rawElems.length;ei++){var ev=rawElems[ei];if(ev==null||ev==="")continue;var es=String(ev).trim();if(ELEM_ID_MAP[es])return ELEM_ID_MAP[es];var enorm=es.replace(/[^A-Za-z]/g,"").toUpperCase();if(CODE_MAP[enorm])return CODE_MAP[enorm];if(ELEM_TEXT_MAP[es])return ELEM_TEXT_MAP[es];if(ELEM_TEXT_MAP[es.toLowerCase()])return ELEM_TEXT_MAP[es.toLowerCase()];}return{weak:"",self:""};}function esc(v){return %27"%27+String(v==null?"":v).replace(/"/g,%27""%27)+%27"%27;}(async function(){try{say("聯盟突襲戰績抓取中…\n(1/4) 取得聯盟與帳號資訊");var gRes=await post("game/proxy/Game/GetMyGuildInfo",{});var card=(gRes&&gRes.data&&gRes.data.card)||null;if(!gRes||gRes.code!==0||!card||!card.guild_id){throw new Error("無法取得聯盟資訊（code="+(gRes&&gRes.code)+"），請確認已登入並加入聯盟。");}var guild_id=card.guild_id;var guild_name=card.guild_name;var intl_open_id=card.intl_open_id;var nikke_area_id=card.nikke_area_id;say("聯盟突襲戰績抓取中…\n(2/4) 讀取【"+guild_name+"】出刀紀錄（當期）");var apiUsed="GetUnionRaidData",seasonId="",seasonNo=0,seasonEnd="",skippedEmptySid=0,rRes=null,list=[],liveOk=false;try{rRes=await post("game/proxy/Game/GetUnionRaidData",{guild_id:String(guild_id),intl_open_id:String(intl_open_id),nikke_area_id:Number(nikke_area_id)});if(rRes&&rRes.code===0&&rRes.data&&Array.isArray(rRes.data.participate_data)){liveOk=true;list=rRes.data.participate_data;}}catch(_){}if(!list.length){say("聯盟突襲戰績抓取中…\n(2/4) 當期無紀錄，自動偵測最新歷史期數…");var ANCHOR_SID=1000047,ANCHOR_END=Date.UTC(2026,11,9,19,59,59),AVG_MS=32*86400000,cachedSid=0;try{var cv=Number(localStorage.getItem("nikke_ur_last_sid"));if(isFinite(cv)&&cv>=ANCHOR_SID&&cv<ANCHOR_SID+500)cachedSid=Math.floor(cv);}catch(_){}var estOff=Math.min(200,Math.max(0,Math.floor((Date.now()-ANCHOR_END)/AVG_MS))),startSid=Math.max(ANCHOR_SID,cachedSid,ANCHOR_SID+estOff);var probeSeason=async function(sid){try{var pr=await post("game/proxy/Game/GetUnionRaidLevelDataOfGuildSeason",{area_id:Number(nikke_area_id),guild_id:String(guild_id),season_id:String(sid)});var mi=(pr&&pr.data&&pr.data.manager_info)||null;var ok=Boolean(pr&&pr.code===0&&mi&&Number(mi.id)>0);return{ok:ok,sid:ok?Number(mi.id):0,mi:mi};}catch(_){return{ok:false,sid:0,mi:null};}};var bestSeason=null,firstP=await probeSeason(startSid);if(firstP.ok){bestSeason=firstP;var miss=0;for(var fStep=1;fStep<=30&&miss<2;fStep++){var fp=await probeSeason(startSid+fStep);if(fp.ok){bestSeason=fp;miss=0;}else{miss++;}}}else{for(var bStep=1;bStep<=40&&startSid-bStep>=1000001;bStep++){var bp=await probeSeason(startSid-bStep);if(bp.ok){bestSeason=bp;break;}}}if(!bestSeason){if(liveOk){done("【"+guild_name+"】目前尚無進行中或可讀取的歷史期數紀錄。",12000);return;}throw new Error("讀取聯盟突襲紀錄失敗（當期 code="+(rRes&&rRes.code)+"，歷史期數探測無結果）。");}var trySid=bestSeason.sid,foundHist=false;for(var si2=0;si2<3&&trySid>=1000001;si2++){var curNo=trySid>=1000000?trySid-1000000:trySid;say("聯盟突襲戰績抓取中…\n(2/4) 讀取【"+guild_name+"】第 "+curNo+" 期歷史紀錄（"+trySid+"）");var sRes=await post("game/proxy/Game/GetUnionRaidDataOfGuildSeason",{area_id:Number(nikke_area_id),guild_id:String(guild_id),season_id:String(trySid)});var sList=(sRes&&sRes.data&&sRes.data.participate_data)||[];if(sRes&&sRes.code===0&&Array.isArray(sList)){var sMi=(sRes.data&&sRes.data.manager_info)||(trySid===bestSeason.sid?bestSeason.mi:null);if(sList.length>0){rRes=sRes;list=sList;apiUsed="GetUnionRaidDataOfGuildSeason";seasonId=String(trySid);seasonNo=curNo;seasonEnd=(sMi&&sMi.season_end_date)?String(sMi.season_end_date).slice(0,10):"";foundHist=true;break;}if(!skippedEmptySid)skippedEmptySid=trySid;trySid--;}else{if(!si2)throw new Error("讀取第 "+curNo+" 期歷史紀錄失敗（code="+(sRes&&sRes.code)+"）。");break;}}if(!foundHist){var bestNo=bestSeason.sid>=1000000?bestSeason.sid-1000000:bestSeason.sid;done("【"+guild_name+"】近期歷史期數（至第 "+bestNo+" 期）尚無出刀紀錄。",12000);return;}try{localStorage.setItem("nikke_ur_last_sid",seasonId);}catch(_){}}var day2Hard=list.filter(function(x){return Number(x.day)===1&&Number(x.difficulty)===2;});if(!day2Hard.length){var emptyLabel=seasonId?("第 "+seasonNo+" 期（"+seasonId+"）"):"當期";done("【"+guild_name+"】"+emptyLabel+"目前尚無 Day 2 Hard 出刀紀錄（總紀錄共 "+list.length+" 筆）。",12000);return;}var neededTids=new Set(),neededBaseIds=new Set(),neededFamIds=new Set();for(var di=0;di<day2Hard.length;di++){var sq=day2Hard[di]&&day2Hard[di].squad;if(!Array.isArray(sq))continue;for(var si=0;si<sq.length;si++){var uTid=Number(sq[si]&&sq[si].tid);if(isFinite(uTid)&&uTid>0){var fTid=Math.floor(uTid);neededTids.add(String(fTid));if(fTid>=10000){var b4=Math.floor(fTid/100);neededBaseIds.add(String(b4));if(fTid>=100000)neededFamIds.add(String(Math.floor(fTid/1000)));else neededFamIds.add(String(b4));}else if(fTid>=100){neededBaseIds.add(String(fTid));neededFamIds.add(String(fTid));}}var uNc=toNumStr(sq[si]&&sq[si].name_code);if(uNc)neededFamIds.add(uNc);}}say("聯盟突襲戰績抓取中…\n(3/4) 掃描頁面與腳本中的角色資料庫");scanPageImages();var exactTidMap=new Map(),unitBaseMap=new Map(),familyMap=new Map(),resIdImgMap=new Map();var candidateUrls=[],jsUrls=[],seen={},seenJs={};function addUrl(u){if(!u||seen[u])return;if(u.indexOf("blablalink.com")!==-1&&/\.json($|\?)/i.test(u)){seen[u]=1;candidateUrls.push(u);}}function addJsUrl(u){if(!u||seenJs[u])return;if(u.indexOf("blablalink.com")!==-1&&/\.js($|\?)/i.test(u)){seenJs[u]=1;jsUrls.push(u);}}if(typeof performance!=="undefined"&&performance.getEntriesByType){var entries=performance.getEntriesByType("resource")||[];for(var j=0;j<entries.length;j++){var en=entries[j]&&entries[j].name;addUrl(en);addJsUrl(en);}}try{var scripts=document.querySelectorAll("script");for(var scIdx=0;scIdx<scripts.length;scIdx++){var scEl=scripts[scIdx];if(scEl.src)addJsUrl(scEl.src);var inlineTxt=scEl.textContent||"";if(inlineTxt.indexOf("blablalink.com")!==-1){var inMatches=inlineTxt.match(/https?:\/\/[^\s"%27\\`<>]+?blablalink\.com[^\s"%27\\`<>]+?\.json(?:\?[^\s"%27\\`<>]*)?/gi)||[];for(var imi=0;imi<inMatches.length;imi++)addUrl(inMatches[imi]);}}}catch(_){}var storages=[window.localStorage,window.sessionStorage];for(var st=0;st<storages.length;st++){try{var store=storages[st];if(!store)continue;for(var sk=0;sk<store.length;sk++){var val=store.getItem(store.key(sk))||"";if(val.indexOf("blablalink.com")!==-1){var matches=val.match(/https?:\/\/[^\s"%27\\`<>]+?blablalink\.com[^\s"%27\\`<>]+?\.json(?:\?[^\s"%27\\`<>]*)?/gi)||[];for(var mi=0;mi<matches.length;mi++)addUrl(matches[mi]);}if(val.length>200&&(val[0]==="{"||val[0]==="[")){try{mergeJson(JSON.parse(val),exactTidMap,unitBaseMap,familyMap,resIdImgMap,neededTids,neededBaseIds,neededFamIds,false,"storage:"+store.key(sk));}catch(_){}}}}catch(_){}}var jsLimit=Math.min(jsUrls.length,50);for(var ji=0;ji<jsLimit;ji++){try{var jr=await fetch(jsUrls[ji]);if(jr.ok){var jtxt=await jr.text();var jMatches=jtxt.match(/https?:\/\/sg-tools-cdn\.blablalink\.com\/[a-z0-9-]+\/[a-z0-9-]+\/[a-f0-9]{32}\.json/gi)||[];for(var jmi=0;jmi<jMatches.length;jmi++)addUrl(jMatches[jmi]);var relMatches=jtxt.match(/["%27]([a-z]{2}-\d{2}\/[a-z]{2}-\d{2}\/[a-f0-9]{32}\.json)["%27]/gi)||[];for(var rmi=0;rmi<relMatches.length;rmi++){addUrl("https://sg-tools-cdn.blablalink.com/"+relMatches[rmi].replace(/["%27]/g,""));}}}catch(_){}}say("聯盟突襲戰績抓取中…\n(4/4) 載入繁中角色與頭像表（共 "+candidateUrls.length+" 份）");var scanned=0,matchedLogs=[];try{var rInfo=mergeJson(rRes,exactTidMap,unitBaseMap,familyMap,resIdImgMap,neededTids,neededBaseIds,neededFamIds,false,"api:"+apiUsed);if(rInfo)matchedLogs.push(rInfo);}catch(_){}for(var ui=0;ui<candidateUrls.length;ui++){var u=candidateUrls[ui];if(u===FALLBACK_DB_URL)continue;try{var r=await fetch(u);if(r.ok){scanned++;var info=mergeJson(await r.json(),exactTidMap,unitBaseMap,familyMap,resIdImgMap,neededTids,neededBaseIds,neededFamIds,false,u);if(info)matchedLogs.push(info);}}catch(_){}}if(typeof caches!=="undefined"&&caches.keys){try{var cNames=await caches.keys();for(var ci=0;ci<cNames.length;ci++){var cache=await caches.open(cNames[ci]);var reqs=await cache.keys();for(var ri=0;ri<reqs.length;ri++){var cu=reqs[ri]&&reqs[ri].url;if(cu&&cu.indexOf("blablalink.com")!==-1&&/\.json($|\?)/i.test(cu)&&!seen[cu]){seen[cu]=1;try{var cr=await cache.match(reqs[ri]);if(cr&&cr.ok){scanned++;var cinfo=mergeJson(await cr.json(),exactTidMap,unitBaseMap,familyMap,resIdImgMap,neededTids,neededBaseIds,neededFamIds,false,cu);if(cinfo)matchedLogs.push(cinfo);}}catch(_){}}}}}catch(_){}}try{var fbRes=await fetch(FALLBACK_DB_URL);if(fbRes.ok){scanned++;var fbInfo=mergeJson(await fbRes.json(),exactTidMap,unitBaseMap,familyMap,resIdImgMap,neededTids,neededBaseIds,neededFamIds,true,FALLBACK_DB_URL);if(fbInfo)matchedLogs.push(fbInfo);}}catch(_){}var unmappedTids=new Set();function resolveUnit(s){if(!s)return{name:"",lb:"",avatar:"",combat:""};var rawTid=Number(s.tid);var fTid=(isFinite(rawTid)&&rawTid>0)?Math.floor(rawTid):0;var tidStr=fTid?String(fTid):"";var base4=(fTid>=10000)?String(Math.floor(fTid/100)):tidStr;var fam3=(fTid>=100000)?String(Math.floor(fTid/1000)):((fTid>=10000)?base4:"");var directNc=toNumStr(s.name_code);var bestName=null;function considerName(cand){if(cand&&cand.text&&(!bestName||cand.rank>bestName.rank))bestName=cand;}var bestAv=null;function considerAv(url,rank){if(url&&isValidAvatarUrl(url)&&(!bestAv||rank>bestAv.rank))bestAv={url:url,rank:rank};}var bestRes=null;function considerRes(rid,rank){if(rid&&(!bestRes||rank>bestRes.rank))bestRes={id:rid,rank:rank};}var selfName=extractName(s);if(selfName&&selfName.score>=4)considerName({text:selfName.text,score:selfName.score,rank:selfName.score*10000+5000});var selfAv=extractAvatar(s,0);if(selfAv)considerAv(selfAv,999999);var selfRes=extractResId(s);if(selfRes)considerRes(selfRes,999999);var lookupChain=[{map:exactTidMap,key:tidStr,bonus:20},{map:unitBaseMap,key:base4,bonus:10},{map:familyMap,key:fam3,bonus:0},{map:familyMap,key:directNc,bonus:0}];for(var li=0;li<lookupChain.length;li++){var step=lookupChain[li];if(!step.key||!step.map.has(step.key))continue;var entry=step.map.get(step.key);if(entry.text)considerName({text:entry.text,score:entry.score,rank:entry.nameRank+step.bonus});if(entry.avatar)considerAv(entry.avatar,entry.avRank+step.bonus);if(entry.resId)considerRes(entry.resId,entry.resRank+step.bonus);}var name="";if(bestName)name=bestName.text;else if(selfName&&selfName.text)name=selfName.text;else if(base4||tidStr){unmappedTids.add(tidStr||base4);name="ID:"+(tidStr||base4);}var avatarUrl="";if(bestAv&&bestAv.url)avatarUrl=bestAv.url;else if(tidStr&&pageImgByTid.has(tidStr))avatarUrl=pageImgByTid.get(tidStr);else if(bestRes&&bestRes.id){var ridKey=String(Number(bestRes.id));if(resIdImgMap.has(ridKey))avatarUrl=resIdImgMap.get(ridKey).url;else if(pageImgByResId.has(ridKey))avatarUrl=pageImgByResId.get(ridKey);}if(!avatarUrl&&name&&name.indexOf("ID:")!==0){if(pageImgByName.has(name))avatarUrl=pageImgByName.get(name);else{for(var di2=0;di2<domImgCandidates.length;di2++){var cand=domImgCandidates[di2];var hit=false;for(var ti=0;ti<cand.texts.length;ti++){if(cand.texts[ti].indexOf(name)!==-1){hit=true;break;}}if(hit){avatarUrl=cand.url;pageImgByName.set(name,cand.url);break;}}}}var unitCp=(s&&isFinite(Number(s.combat))&&Number(s.combat)>0)?Math.round(Number(s.combat)):"";return{name:name,lb:formatLB(rawTid),avatar:avatarUrl,combat:unitCp};}var headers=["聯盟","成員名稱","同步器等級","Boss名稱","Boss弱點","Boss自身屬性","Boss階數","出刀性質","傷害(B)","原始傷害","隊伍總戰力","1號位","2號位","3號位","4號位","5號位","1號位突破","2號位突破","3號位突破","4號位突破","5號位突破","1號位頭像","2號位頭像","3號位頭像","4號位頭像","5號位頭像","1號位戰力","2號位戰力","3號位戰力","4號位戰力","5號位戰力"];var mappedUnits=0,totalUnits=0,zhUnits=0,avatarUnits=0,bossAttrHits=0;var rows=day2Hard.map(function(x){var rawSq=Array.isArray(x.squad)?x.squad.slice().sort(function(a,b){return (Number(a.slot)||0)-(Number(b.slot)||0);}):[];var slotArr=[null,null,null,null,null];var hasZero=rawSq.some(function(s){return s&&s.slot!=null&&s.slot!==""&&Number(s.slot)===0;});rawSq.forEach(function(s,idx){var hasSlot=s&&s.slot!=null&&s.slot!=="";var sn=hasSlot?Number(s.slot):NaN;var pos=isFinite(sn)?(hasZero?sn:sn-1):idx;if(pos>=0&&pos<5&&!slotArr[pos])slotArr[pos]=s;else{var empty=slotArr.indexOf(null);if(empty!==-1)slotArr[empty]=s;}});var syncLv=rawSq.length?Math.max.apply(null,rawSq.map(function(s){return Number(s&&s.lv)||0;})):0;var totalCp=rawSq.reduce(function(acc,s){return acc+(Number(s&&s.combat)||0);},0);var parsed=slotArr.map(resolveUnit);for(var uIdx=0;uIdx<parsed.length;uIdx++){var u=parsed[uIdx];if(u.name){totalUnits++;if(u.name.indexOf("ID:")!==0){mappedUnits++;if(scoreText(u.name)>=4)zhUnits++;}if(u.avatar)avatarUnits++;}}var names=parsed.map(function(u){return u.name;});var lbs=parsed.map(function(u){return u.lb;});var avatars=parsed.map(function(u){return u.avatar;});var combats=parsed.map(function(u){return u.combat;});var bossInfo=extractName(x);var rawBoss=(bossInfo&&bossInfo.text)||x.boss_id||"";var cleanBoss=String(rawBoss).replace(/\s*[\[\【][^\]\】]*[\]\】]\s*/g,"").trim();var bossAttr=parseBossAttr(x);if(bossAttr.weak||bossAttr.self)bossAttrHits++;var rawDmg=Number(x.total_damage)||0;var dmgB=(rawDmg/1e9).toFixed(4);return [guild_name,x.nickname||"",syncLv,cleanBoss,bossAttr.weak,bossAttr.self,x.level||"",x.is_final_hit?"尾刀":"正常刀",dmgB,rawDmg,totalCp].concat(names,lbs,avatars,combats).map(esc).join(",");});if(console&&console.info){console.info("[UnionRaid Bookmarklet] guild:",guild_id,"area:",nikke_area_id,"api:",apiUsed,"seasonId:",seasonId||"live","matched JSONs:",matchedLogs,"resIdImgs:",resIdImgMap.size,"domImgs:",domImgCandidates.length,"sampleSquad:",day2Hard[0]&&day2Hard[0].squad&&day2Hard[0].squad[0]);if(unmappedTids.size)console.warn("[UnionRaid Bookmarklet] unmapped tids:",Array.from(unmappedTids));}var csv="\uFEFF"+[headers.map(esc).join(",")].concat(rows).join("\r\n");var blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});var url=URL.createObjectURL(blob);var a=document.createElement("a");var dateStr=new Date().toISOString().slice(0,10);var safeGuild=String(guild_name||"guild").replace(/[\\/:*?"<>|]/g,"_");a.href=url;a.download=safeGuild+(seasonId?("_第"+seasonNo+"期"):"")+"_Day2_Hard_聯盟戰_"+(seasonEnd||dateStr)+".csv";document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},60000);var memberSet={};for(var m=0;m<day2Hard.length;m++){var mk=day2Hard[m].openid||day2Hard[m].nickname||m;memberSet[mk]=1;}var members=Object.keys(memberSet).length;var langHint=(mappedUnits>0&&zhUnits===0)?"\n⚠%EF%B8%8F 目前僅抓到韓文備用表：請確認網頁語言為繁體中文，並先點開「聯盟突襲詳情」或「妮姬列表」再執行。":"";var avHint=(avatarUnits===0)?"\n💡 提示：若頭像為 0，請先在網頁上點開成員出刀詳情或「妮姬圖鑑」讓網頁載入頭像後再執行。":"";var mapNote="\n（掃描 "+scanned+" 個 JSON，對應 "+mappedUnits+"/"+totalUnits+"，中文 "+zhUnits+"，頭像 "+avatarUnits+"/"+totalUnits+"，Boss屬性 "+bossAttrHits+"/"+day2Hard.length+"）"+langHint+avHint;var seasonTag=seasonId?("第 "+seasonNo+" 期 Day 2 Hard（"+seasonId+(seasonEnd?"，結算 "+seasonEnd:"")+"）"):"當期 Day 2 Hard";var skipNote=skippedEmptySid?("\n註：第 "+(skippedEmptySid>=1000000?skippedEmptySid-1000000:skippedEmptySid)+" 期尚無紀錄，已自動回退至前一有紀錄期數。"):"";done("完成！【"+guild_name+"】"+seasonTag+"\n共 "+members+" 人 / "+day2Hard.length+" 刀已匯出為 CSV"+mapNote+skipNote,15000);}catch(e){console.error(e);done("抓取失敗："+(e&&e.message?e.message:"請確認登入狀態後重試"),15000);}})();})();</script>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+
+let uploadedSheets = [], allHits = [], model = null, memberSummary = [], memberMapByKey = {}, newMemberPoint = null;
+let expandedKeys = new Set(), sortState = { key: 'rank', dir: 'asc' };
+let overviewSortState = { key: 'totalDmg', dir: 'desc' };
+let importedBossElements = {}, importedBossOrder = [], sessionBossElements = {};
+let userBossElements = {}, userInfiniteBoss = '', userBossOrder = [];
+let draggedBossName = null, wasDraggingBoss = false;
+let showOverviewAvatars = false, hasAnyAvatars = false, hasAnyCombatPower = false;
+
+// Normal 普通難度 1～10 階精確血量成長
+const NORMAL_BOSS_HP_124_LV = [
+  35840502, 71681004, 179202510, 179202510, 358405020,
+  797809122, 797809122, 1118659860, 1118659860, 1118659860
+]; // 1王、2王、4王 單王 Lv1~10 合計 = 5,775,929,370 (5.77592937 B)
+const NORMAL_BOSS_HP_35_LV = [
+  81044258, 162088516, 405221290, 405221290, 850964709,
+  1128111028, 1128111028, 1569579475, 1569579475, 1569579475
+]; // 3王、5王 單王 Lv1~10 合計 = 8,869,500,544 (8.869500544 B)
+
+const NORMAL_BOSS_124_HP_B = NORMAL_BOSS_HP_124_LV.reduce((a, b) => a + b, 0) / 1e9; // 5.77592937 B
+const NORMAL_BOSS_35_HP_B  = NORMAL_BOSS_HP_35_LV.reduce((a, b) => a + b, 0) / 1e9;  // 8.869500544 B
+const DEFAULT_DAY1_NORMAL_HP_B = NORMAL_BOSS_124_HP_B * 3 + NORMAL_BOSS_35_HP_B * 2; // 35.066789198 B
+let day1NormalHpB = DEFAULT_DAY1_NORMAL_HP_B;
+try {
+  const savedDay1Hp = parseFloat(localStorage.getItem('nikke_day1_normal_hp_b'));
+  if (!isNaN(savedDay1Hp) && savedDay1Hp >= 0) day1NormalHpB = savedDay1Hp;
+} catch (e) {}
+
+// 隱私匿名模式與板塊摺疊狀態
+let hideMemberNames = false;
+let collapsedSections = { overview: false, effBar: false };
+
+// 延遲渲染狀態
+let effBarDirty = false, effBarInView = false, effBarObserver = null;
+
+// 缺刀追蹤浮動面板狀態
+let missingDockMinimized = true;
+let missingDockGuild = 'ALL';
+let missingDockFilter = 'ALL';
+let cachedMissingAll = [];
+let cachedMissingByGuild = {};
+let missingDockInitialized = false;
+
+const WEAK_ELEMENTS = {
+  electric: { label: '弱電（紫）', short: '電擊', swatch: '#c084fc', darkBg: 'rgba(192, 132, 252, 0.15)', lightBg: 'rgba(168, 85, 247, 0.18)' },
+  water:    { label: '弱水（藍）', short: '水冷', swatch: '#60a5fa', darkBg: 'rgba(96, 165, 250, 0.15)',  lightBg: 'rgba(59, 130, 246, 0.18)' },
+  iron:     { label: '弱鐵（黃）', short: '鐵甲', swatch: '#facc15', darkBg: 'rgba(250, 204, 21, 0.13)',  lightBg: 'rgba(234, 179, 8, 0.20)' },
+  wind:     { label: '弱風（綠）', short: '風壓', swatch: '#4ade80', darkBg: 'rgba(74, 222, 128, 0.14)',  lightBg: 'rgba(34, 197, 94, 0.18)' },
+  fire:     { label: '弱火（紅）', short: '燃燒', swatch: '#f87171', darkBg: 'rgba(248, 113, 113, 0.14)', lightBg: 'rgba(239, 68, 68, 0.16)' }
+};
+const ELEMENT_ORDER = ['electric', 'water', 'iron', 'wind', 'fire'];
+const KNOWN_BOSS_DEFAULT_ELEMENTS = {
+  '神罰': 'fire',
+  '母鯨': 'iron',
+  '邪魔': 'electric',
+  '重金屬音樂': 'water',
+  '重裝驚悚': 'wind'
+};
+const TIER_ORDER = { 'S+ 頂尖': 5, 'S 優良': 4, 'A 達標': 3, 'B 觀察': 2, 'C 警戒': 1, '收尾專員': 0 };
+const GUILD_PALETTE_DARK = ['#7aa2c4', '#7fb69e', '#d49a89', '#a89cc8', '#cbb07a', '#75b4bc', '#cf8ea6', '#9eb884'];
+const GUILD_PALETTE_LIGHT = ['#4a7599', '#457d67', '#ad6350', '#726196', '#94743b', '#3e7d85', '#9e5672', '#627c4a'];
+
+try {
+  userBossElements = JSON.parse(localStorage.getItem('nikke_boss_elements') || '{}') || {};
+  userInfiniteBoss = localStorage.getItem('nikke_inf_boss') || '';
+  const savedOrder = JSON.parse(localStorage.getItem('nikke_boss_order') || '[]');
+  userBossOrder = Array.isArray(savedOrder) ? savedOrder : [];
+  showOverviewAvatars = false;
+} catch (e) {}
+
+// 匿名代號轉換輔助函式
+function getDisplayName(m) {
+  if (!m) return '';
+  if (!hideMemberNames) return m.name;
+  const idx = m.anonId || m.rank || 1;
+  return `成員 #${String(idx).padStart(2, '0')}`;
+}
+
+function toggleHideNames() {
+  hideMemberNames = !hideMemberNames;
+  const btn = $('togglePrivacyBtn');
+  if (btn) {
+    btn.classList.toggle('active-toggle', hideMemberNames);
+    btn.textContent = hideMemberNames ? '🙈 已隱藏名稱' : '👁️ 隱藏成員名稱';
+  }
+  if (model) {
+    renderScatter();
+    renderMemberTable();
+    renderOverviewMatrix();
+    requestEffBarRender();
+    renderMissingHitsDock();
+  }
+}
+
+// 欄位設定展開 / 收起
+function toggleMappingBox(forceState = null) {
+  const box = $('mappingBox');
+  const btn = $('toggleMappingBtn');
+  if (!box) return;
+  const willShow = forceState !== null ? forceState : box.classList.contains('hidden');
+  box.classList.toggle('hidden', !willShow);
+  if (btn) btn.classList.toggle('active-toggle', willShow);
+}
+
+// 點擊標題收起 / 展開整個板塊
+function toggleCardSection(sectionKey) {
+  collapsedSections[sectionKey] = !collapsedSections[sectionKey];
+  const isCollapsed = collapsedSections[sectionKey];
+
+  if (sectionKey === 'overview') {
+    const body = $('overviewSectionBody');
+    const hdr = $('overviewTitleToggle');
+    const ctrls = $('overviewControls');
+    if (body) body.classList.toggle('hidden', isCollapsed);
+    if (ctrls) ctrls.classList.toggle('hidden', isCollapsed);
+    if (hdr) {
+      hdr.classList.toggle('is-collapsed', isCollapsed);
+      const hint = hdr.querySelector('.collapse-hint');
+      if (hint) hint.textContent = isCollapsed ? '點擊展開' : '點擊收起';
+    }
+    const hdrRow = $('overviewHeaderRow');
+    if (hdrRow) hdrRow.style.marginBottom = isCollapsed ? '0' : '10px';
+  } else if (sectionKey === 'effBar') {
+    const body = $('effBarSectionBody');
+    const hdr = $('effBarTitleToggle');
+    const ctrls = $('effBarControls');
+    if (body) body.classList.toggle('hidden', isCollapsed);
+    if (ctrls) ctrls.classList.toggle('hidden', isCollapsed);
+    if (hdr) {
+      hdr.classList.toggle('is-collapsed', isCollapsed);
+      const hint = hdr.querySelector('.collapse-hint');
+      if (hint) hint.textContent = isCollapsed ? '點擊展開' : '點擊收起';
+    }
+    const hdrRow = $('effBarHeaderRow');
+    if (hdrRow) hdrRow.style.marginBottom = isCollapsed ? '0' : '10px';
+    if (!isCollapsed && effBarDirty && model) {
+      renderEffBarChart();
+    }
+  }
+}
+
+const isInfiniteLabel = text => /level\s*4|lv\.?\s*4|第?\s*4\s*階|無限|♾|\binf\b/i.test(String(text || ''));
+
+function parseStageValue(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return null;
+  if (/無限|♾|\binf\b/i.test(s)) return 4;
+  const m = s.match(/(\d+)/);
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  return (n >= 1 && n <= 10) ? n : null;
+}
+
+function parseWeakElement(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return null;
+  if (/燃燒|火焰|弱火|火|fire/i.test(s)) return 'fire';
+  if (/水冷|弱水|水|water/i.test(s)) return 'water';
+  if (/電擊|弱電|雷|電|electric/i.test(s)) return 'electric';
+  if (/風壓|弱風|風|wind/i.test(s)) return 'wind';
+  if (/鐵甲|弱鐵|鐵|iron/i.test(s)) return 'iron';
+  if (/H\.?S\.?T\.?A\.?/i.test(s)) return 'water';
+  if (/P\.?S\.?I\.?D\.?/i.test(s)) return 'electric';
+  if (/A\.?N\.?M\.?I\.?/i.test(s)) return 'fire';
+  if (/D\.?M\.?T\.?R\.?/i.test(s)) return 'wind';
+  if (/Z\.?E\.?U\.?S\.?/i.test(s)) return 'iron';
+  return null;
+}
+
+function cleanInfiniteBossName(rawName, knownBosses = []) {
+  const s = String(rawName || '').trim();
+  const stripped = s
+    .replace(/[\(（\[]?\s*(level\s*4|lv\.?\s*4|第?\s*4\s*階|無限|♾)\s*[\)）\]]?/gi, '')
+    .replace(/\s*\[(?:H\.?S\.?T\.?A\.?|P\.?S\.?I\.?D\.?|A\.?N\.?M\.?I\.?|D\.?M\.?T\.?R\.?|Z\.?E\.?U\.?S\.?)\]\s*/gi, '')
+    .replace(/^[-_\s:：|｜]+|[-_\s:：|｜]+$/g, '')
+    .trim();
+  if (stripped) return stripped;
+  const matched = knownBosses.find(b => b && s.includes(b));
+  return matched || s;
+}
+
+function getBossElement(bossName, fallbackIdx = 0) {
+  if (sessionBossElements[bossName] && WEAK_ELEMENTS[sessionBossElements[bossName]]) return sessionBossElements[bossName];
+  if (importedBossElements[bossName] && WEAK_ELEMENTS[importedBossElements[bossName]]) return importedBossElements[bossName];
+  if (userBossElements[bossName] && WEAK_ELEMENTS[userBossElements[bossName]]) return userBossElements[bossName];
+  if (KNOWN_BOSS_DEFAULT_ELEMENTS[bossName]) return KNOWN_BOSS_DEFAULT_ELEMENTS[bossName];
+  return ELEMENT_ORDER[fallbackIdx % ELEMENT_ORDER.length];
+}
+
+function getTierColor(eff, isLight) {
+  return eff >= 1.15 ? '#22c55e' : eff >= 1.05 ? '#38bdf8' : eff >= 0.95 ? (isLight ? '#475569' : '#e2e8f0') : eff >= 0.85 ? '#eab308' : '#ef4444';
+}
+
+function formatCombatPower(cp) {
+  const n = Number(cp);
+  if (!isFinite(n) || n <= 0) return '';
+  if (n >= 10000) return `${(n / 10000).toFixed(1)}萬`;
+  return Math.round(n).toLocaleString('en-US');
+}
+
+function formatFullDamage(h) {
+  const exact = (h && h.rawExactDmg && h.rawExactDmg > 0) ? h.rawExactDmg : Math.round((h?.dmg || 0) * 1e9);
+  return Math.round(exact).toLocaleString('en-US');
+}
+
+// 解析突破字串為視覺星數（0~3星）與核心強化（1~6 / MAX）
+function parseLimitBreakVisual(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return { hasData: false, stars: 0, core: '' };
+  if (/max/i.test(s)) return { hasData: true, stars: 3, core: 'MAX' };
+  const cm = s.match(/(?:核(?:心)?\s*\+?\s*|^C)(\d+)/i);
+  if (cm) {
+    const c = parseInt(cm[1], 10);
+    if (c >= 7) return { hasData: true, stars: 3, core: 'MAX' };
+    if (c > 0) return { hasData: true, stars: 3, core: String(c) };
+    return { hasData: true, stars: 3, core: '' };
+  }
+  const sm = s.match(/^\+?([0-3])\s*[★星]?$/);
+  if (sm) return { hasData: true, stars: parseInt(sm[1], 10), core: '' };
+  return { hasData: false, stars: 0, core: '' };
+}
+
+function renderStarSvg(lit) {
+  const fill = lit ? '#fbbf24' : '#94a3b8';
+  const stroke = lit ? '#78350f' : '#1e293b';
+  return `<svg class="nikke-star-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5L15.1 8.9L22.5 12L15.1 15.1L12 22.5L8.9 15.1L1.5 12L8.9 8.9Z" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+}
+
+const SWORD_SVG = `<svg class="nikke-sword-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/><path d="M14.5 6.5L18 3h3v3l-3.5 3.5"/><path d="M5 14l4 4"/><path d="M7 17l-3 3"/><path d="M3 19l2 2"/></svg>`;
+
+// 渲染 5 人角色頭像卡片網格（星數破數 + 個別戰力）
+function renderNikkeSquadGrid(squad, showUnitNameFallback = false) {
+  if (!Array.isArray(squad) || !squad.length) return '';
+  const hasAnyUnitCp = squad.some(u => u && Number(u.combat) > 0);
+  const cards = squad.map(u => {
+    const lbInfo = parseLimitBreakVisual(u.lb);
+    const lbHtml = lbInfo.hasData
+      ? `<div class="nikke-lb-overlay">
+          <div class="nikke-stars">${[1, 2, 3].map(i => renderStarSvg(i <= lbInfo.stars)).join('')}</div>
+          ${lbInfo.core ? `<span class="nikke-core-badge ${lbInfo.core === 'MAX' ? 'is-max' : ''}">${esc(lbInfo.core)}</span>` : ''}
+        </div>`
+      : '';
+    const tooltip = [u.name, u.lb, Number(u.combat) > 0 ? `戰力 ${Math.round(Number(u.combat)).toLocaleString('en-US')}` : ''].filter(Boolean).join('｜');
+    const imgHtml = u.avatar
+      ? `<img src="${esc(u.avatar)}" alt="${esc(u.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" /><div class="nikke-fallback-name" style="display:none;">${esc(u.name)}</div>`
+      : `<div class="nikke-fallback-name">${esc(u.name)}</div>`;
+    const cpNum = Number(u.combat);
+    const cpRowHtml = hasAnyUnitCp
+      ? `<div class="nikke-cp-row" title="${cpNum > 0 ? Math.round(cpNum).toLocaleString('en-US') : ''}">${cpNum > 0 ? `${SWORD_SVG}<span>${Math.round(cpNum).toLocaleString('en-US')}</span>` : '<span>-</span>'}</div>`
+      : (showUnitNameFallback ? `<div class="nikke-unit-subname" title="${esc(u.name)}">${esc(u.name)}</div>` : '');
+    return `<div class="nikke-unit-card" title="${esc(tooltip)}">
+      <div class="nikke-portrait">${imgHtml}${lbHtml}</div>
+      ${cpRowHtml}
+    </div>`;
+  }).join('');
+  return `<div class="nikke-squad-grid">${cards}</div>`;
+}
+
+// 背景色自訂與明暗對比
+const hexToRgb = hex => ({ r: parseInt(hex.slice(1,3),16), g: parseInt(hex.slice(3,5),16), b: parseInt(hex.slice(5,7),16) });
+const mixColor = (h1, h2, r) => {
+  const a = hexToRgb(h1), b = hexToRgb(h2);
+  return '#' + ['r','g','b'].map(k => Math.round(a[k] + (b[k] - a[k]) * r).toString(16).padStart(2,'0')).join('');
+};
+function getThemeColors() {
+  const s = getComputedStyle(document.documentElement);
+  const bg = s.getPropertyValue('--bg').trim() || '#0f172a';
+  const validBg = /^#[0-9a-fA-F]{6}$/.test(bg) ? bg : '#0f172a';
+  const { r, g, b } = hexToRgb(validBg);
+  return {
+    bg: validBg,
+    isLight: (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.58,
+    surface: s.getPropertyValue('--surface').trim() || '#0f172a',
+    card: s.getPropertyValue('--card').trim() || '#1e293b',
+    border: s.getPropertyValue('--border').trim() || '#334155',
+    text: s.getPropertyValue('--text').trim() || '#f8fafc',
+    muted: s.getPropertyValue('--muted').trim() || '#94a3b8'
+  };
+}
+function applyCustomBg(hex, save = true) {
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return;
+  const root = document.documentElement, { r, g, b } = hexToRgb(hex);
+  const isLight = (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.58;
+  root.style.setProperty('--bg', hex);
+  root.style.setProperty('--card', mixColor(hex, '#ffffff', isLight ? 0.65 : 0.08));
+  root.style.setProperty('--surface', mixColor(hex, '#000000', isLight ? 0.05 : 0.18));
+  root.style.setProperty('--detail-bg', mixColor(hex, '#000000', isLight ? 0.08 : 0.28));
+  root.style.setProperty('--border', mixColor(hex, isLight ? '#000000' : '#ffffff', 0.18));
+  root.style.setProperty('--text', isLight ? '#0f172a' : '#f8fafc');
+  root.style.setProperty('--muted', isLight ? '#475569' : '#94a3b8');
+  root.style.setProperty('--accent', isLight ? '#0284c7' : '#38bdf8');
+  root.style.setProperty('--btn-sec-bg', isLight ? mixColor(hex, '#000000', 0.12) : mixColor(hex, '#ffffff', 0.16));
+  root.style.setProperty('--lb-star', isLight ? '#0284c7' : '#38bdf8');
+  root.style.setProperty('--lb-core', isLight ? '#b45309' : '#fbbf24');
+  root.style.setProperty('--finisher-text', isLight ? '#dc2626' : '#ff6b6b');
+  if ($('bgColorPicker')) $('bgColorPicker').value = hex;
+  if (save) try { localStorage.setItem('nikke_custom_bg', hex); } catch (e) {}
+  if (model) { renderScatter(); renderOverviewMatrix(); requestEffBarRender(); renderBossChart(); renderMemberTable(); if (newMemberPoint) updateNewMember(true); }
+}
+function resetCustomBg() {
+  try { localStorage.removeItem('nikke_custom_bg'); } catch (e) {}
+  ['--bg','--card','--surface','--detail-bg','--border','--text','--muted','--accent','--btn-sec-bg','--lb-star','--lb-core','--finisher-text'].forEach(v => document.documentElement.style.removeProperty(v));
+  if ($('bgColorPicker')) $('bgColorPicker').value = '#0f172a';
+  if (model) { renderScatter(); renderOverviewMatrix(); requestEffBarRender(); renderBossChart(); renderMemberTable(); if (newMemberPoint) updateNewMember(true); }
+}
+
+// 延遲渲染觀察器初始化
+function setupLazyEffBarObserver() {
+  const target = $('effBarCard');
+  if (!target || !('IntersectionObserver' in window)) {
+    effBarInView = true;
+    return;
+  }
+  if (effBarObserver) effBarObserver.disconnect();
+  effBarObserver = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        effBarInView = true;
+        if (effBarDirty && model && !collapsedSections.effBar) {
+          renderEffBarChart();
+        }
+      }
+    });
+  }, { root: null, rootMargin: '260px 0px', threshold: 0.01 });
+  effBarObserver.observe(target);
+}
+
+function requestEffBarRender(forceImmediate = false) {
+  if (!model) return;
+  effBarDirty = true;
+  if (collapsedSections.effBar) return;
+  if (forceImmediate || effBarInView || !('IntersectionObserver' in window)) {
+    renderEffBarChart();
+  } else {
+    const el = $('effBarChart');
+    if (el && el.dataset.rendered !== '1') {
+      el.classList.add('lazy-placeholder');
+      el.textContent = '向下捲動至此處自動載入圖表...';
+    }
+  }
+}
+
+// 整頁拖曳上傳事件綁定
+function setupFullPageDragDrop() {
+  let dragDepth = 0;
+  const overlay = $('dropOverlay');
+  const hasFiles = e => Array.from(e.dataTransfer?.types || []).includes('Files');
+
+  window.addEventListener('dragenter', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    overlay.classList.remove('hidden');
+  });
+
+  window.addEventListener('dragover', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
+
+  window.addEventListener('dragleave', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) overlay.classList.add('hidden');
+  });
+
+  window.addEventListener('drop', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    overlay.classList.add('hidden');
+    const files = Array.from(e.dataTransfer?.files || []);
+    if (files.length) handleUploadedFiles(files);
+  });
+}
+
+
+// ==================== 使用說明彈窗、書籤工具與各板塊 (?) 說明系統 ====================
+const GUIDE_STORAGE_KEY = 'nikke_guide_seen';
+
+const SECTION_HELP_DOCS = {
+  header: {
+    title: '📂 檔案匯入與頂部工具列',
+    items: [
+      '<strong>整頁拖曳匯入</strong>：將 CSV / XLSX 直接拖進網頁任意處即可載入，<strong>再拖入其他檔案會自動疊加合併</strong>（適合多分團比較）。',
+      '<strong>清空 / 欄位設定</strong>：匯入後可點「⚙️ 欄位設定」微調欄位對應，或點「🗑️ 清空資料」重新開始。',
+      '<strong>護眼背景色</strong>：5 組預設色塊與自訂色盤會自動記住，所有圖表與表格皆同步適配明暗對比。',
+      '<strong>截圖保護</strong>：點「👁️ 隱藏成員名稱」可一鍵替換為匿名代號，點「📖 使用說明」可隨時重開導覽。'
+    ]
+  },
+  scope: {
+    title: '🔄 回歸計算範圍切換',
+    items: [
+      '<strong>全部聯盟合併計算</strong>：將所有已匯入的分團納入同一條回歸基準線與 Boss 權重，方便跨團公平比較。',
+      '<strong>單一聯盟獨立計算</strong>：僅抽取指定聯盟重算回歸公式、Boss 校正權重與團內排名。',
+      '切換範圍時，已設定的「新成員即時定位」也會自動依新基準同步重算。'
+    ]
+  },
+  kpiR2: {
+    title: '📈 模型解釋力 (R²)',
+    items: [
+      '衡量「同步器等級 ＋ Boss 差異」能解釋多少比例的實際傷害變化（範圍 0%～100%）。',
+      '數值越高（例如 70% 以上），代表聯盟成員的傷害與同步器等級高度一致，回歸基準線參考價值越穩固。'
+    ]
+  },
+  kpiBase: {
+    title: '🎯 基準 Boss (權重 = 1.000)',
+    items: [
+      '系統自動挑選有效正常刀樣本數最多的 Boss 作為基準（校正權重固定為 <strong>1.000</strong>）。',
+      '其他 Boss 會相對於基準王自動計算倍率與難度校正權重，用以換算標準化 3 刀傷害。'
+    ]
+  },
+  newMember: {
+    title: '★ 新成員 / 盟友即時定位',
+    items: [
+      '輸入應募者或盟友的<strong>同步器等級</strong>與<strong>三刀傷害（單位：B）</strong>，點擊「更新落點」即套用目前聯盟回歸模型評估。',
+      '尾刀會自動排除不影響淨效率；正常刀則會依所選 Boss 的難度權重校正。',
+      '計算結果會同步以<strong>紅色星號 ★</strong> 標記在右側散點圖與下方淨效率柱狀圖上，一眼看出聯盟內落點。'
+    ]
+  },
+  scatter: {
+    title: '✨ 回歸散點圖操作說明',
+    items: [
+      '<strong>X 軸</strong>為同步器等級，<strong>Y 軸</strong>為扣除 Boss 難度並排除尾刀後的「3 刀標準化等效傷害」。',
+      '<strong>三條基準線</strong>：藍實線為聯盟平均 (100%)、綠虛線為 S+ 頂尖 (115%)、紅虛線為 C 警戒 (85%)。',
+      '<strong>互動工具</strong>：右上角可篩選聯盟、切換「按聯盟分色」、隱藏名稱，或點「📷 匯出 PNG」下載高解析度圖檔；滑鼠拖曳圖表區域可局部縮放（雙擊復原）。'
+    ]
+  },
+  bossWeight: {
+    title: '⚖️ Boss 難度校正權重',
+    items: [
+      '由對數線性回歸自動估算各王在相同等級下的相對產出倍率，<strong>產出越低的難王，校正權重越高 (>1.000)</strong>。',
+      '透過權重校正，專打難王的成員不會在淨效率或標準化傷害上吃虧。',
+      '帶有「<strong>♾ 4階王</strong>」標籤表示系統在資料中偵測到該 Boss 的第四階段無限紀錄。'
+    ]
+  },
+  leaderboard: {
+    title: '🏆 成員淨效率排行榜',
+    items: [
+      '<strong>淨效率</strong> ＝ 實際正常刀總傷 ÷ 同等級同 Boss 預期總傷（S+ ≥115%、S ≥105%、A ≥95%、B ≥85%、C ＜85%）。',
+      '<strong>展開 3 刀明細</strong>：點擊任一成員列即可展開查看 3 刀傷害、隊伍總戰力、角色頭像、星數／核心突破與個別戰力。',
+      '<strong>隱藏細節</strong>：展開後滑鼠移至傷害數字上可查看完整精確傷害；點擊表頭任一欄名皆可排序，並支援搜尋、全部展開與「📷 匯出 PNG」。'
+    ]
+  },
+  overview: {
+    title: '🧩 全聯盟出刀總覽表',
+    items: [
+      '<strong>收折與排序</strong>：點擊板塊標題可整塊收起／展開；點擊任意欄名可依該王傷害、總傷或效率排序。',
+      '<strong>拖曳調順序</strong>：按住前 5 欄常規王表頭的 <strong>⠿</strong> 左右拖曳可自訂欄位順序（自動記住）；第 6 欄「♾ 無限」固定於最右側。',
+      '<strong>隊伍預覽</strong>：滑鼠移至任意單刀傷害上會彈出完整 5 人隊伍與戰力預覽；亦可勾選「🖼️ 隊伍頭像預覽」直接嵌入小圖。',
+      '<strong>弱點與 Normal 血量</strong>：點「⚙️ Boss 弱點屬性」可手動調整配色；最底列自動加上 Normal 50 王總血量，點 <strong>⚙️ 35.07B</strong> 可微調數值。'
+    ]
+  },
+  effBar: {
+    title: '📊 全成員淨效率橫向柱狀圖',
+    items: [
+      '依淨效率由高至低完整列出所有有效成員（包含紅色星號 ★ 的即時定位成員），藍虛線為 100% 基準、綠虛線為 115% S+ 線。',
+      '採延遲渲染設計，捲動到此區才會自動繪製以保持操作順暢；點擊標題可整塊收起。',
+      '右上角可依聯盟篩選、按聯盟分色、開關 Y 軸名稱或點「📷 匯出 PNG」匯出完整長圖。'
+    ]
+  }
+};
+
+let activeHelpBtn = null;
+let helpPinned = false;
+let helpHideTimer = null;
+
+// ==================== Bookmarklet 拖曳與複製工具 ====================
+let bmStatusTimer = null;
+
+function getBookmarkletCode() {
+  const el = $('bookmarkletSource');
+  return el ? el.textContent.trim() : '';
+}
+
+function showBookmarkletStatus(msg, isInfo = false) {
+  const el = $('bmStatusMsg');
+  if (!el) return;
+  clearTimeout(bmStatusTimer);
+  el.textContent = msg;
+  el.classList.toggle('is-info', isInfo);
+  el.classList.remove('hidden');
+  bmStatusTimer = setTimeout(() => el.classList.add('hidden'), 6000);
+}
+
+function initBookmarkletGuide() {
+  const code = getBookmarkletCode();
+  const dragLink = $('bookmarkletDragLink');
+  const preview = $('bmCodePreview');
+  if (dragLink && code) {
+    dragLink.setAttribute('href', code);
+    dragLink.addEventListener('click', e => {
+      e.preventDefault();
+      showBookmarkletStatus('💡 請「按住滑鼠左鍵」直接將此按鈕拖曳至瀏覽器書籤列（顯示書籤列快捷鍵：Ctrl+Shift+B / Cmd+Shift+B），或改點右側「複製書籤程式碼」。', true);
+    });
+  }
+  if (preview && code) {
+    preview.value = code;
+  }
+}
+
+function fallbackCopyText(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+  document.body.appendChild(ta);
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  ta.remove();
+  return ok;
+}
+
+function copyBookmarkletCode() {
+  const code = getBookmarkletCode();
+  if (!code) return showBookmarkletStatus('找不到書籤程式碼內容。', true);
+  const btn = $('copyBookmarkletBtn');
+  const onSuccess = () => {
+    if (btn) {
+      const oldText = btn.dataset.origText || btn.textContent;
+      btn.dataset.origText = oldText;
+      btn.textContent = '✓ 已複製程式碼';
+      btn.classList.add('active-toggle');
+      setTimeout(() => {
+        btn.textContent = oldText;
+        btn.classList.remove('active-toggle');
+      }, 2200);
+    }
+    showBookmarkletStatus('✓ 已複製 Bookmarklet 程式碼！請在瀏覽器書籤列右鍵「新增書籤」，並貼到「網址 (URL)」欄位後儲存。', false);
+  };
+
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(code).then(onSuccess).catch(() => {
+      if (fallbackCopyText(code)) onSuccess();
+      else {
+        toggleBookmarkletPreview(true);
+        showBookmarkletStatus('自動複製受瀏覽器限制，已展開下方程式碼框，請直接按 Ctrl+C / Cmd+C 手動複製。', true);
+      }
+    });
+  } else if (fallbackCopyText(code)) {
+    onSuccess();
+  } else {
+    toggleBookmarkletPreview(true);
+    showBookmarkletStatus('自動複製受瀏覽器限制，已展開下方程式碼框，請直接按 Ctrl+C / Cmd+C 手動複製。', true);
+  }
+}
+
+function toggleBookmarkletPreview(forceOpen = null) {
+  const preview = $('bmCodePreview');
+  const btn = $('toggleBmPreviewBtn');
+  if (!preview) return;
+  const willShow = forceOpen !== null ? forceOpen : preview.classList.contains('hidden');
+  preview.classList.toggle('hidden', !willShow);
+  if (btn) {
+    btn.classList.toggle('active-toggle', willShow);
+    btn.textContent = willShow ? '🙈 隱藏程式碼' : '👁️ 檢視程式碼';
+  }
+  if (willShow) {
+    preview.value = getBookmarkletCode();
+    preview.focus();
+    preview.select();
+  }
+}
+
+function openGuideModal() {
+  const backdrop = $('guideModalBackdrop');
+  if (!backdrop) return;
+  hideHelpPopover(true);
+  const sampleBtn = $('guideLoadSampleBtn');
+  if (sampleBtn) sampleBtn.classList.toggle('hidden', Boolean(model));
+  const chk = $('guideDontShowChk');
+  if (chk) chk.checked = true;
+  backdrop.classList.remove('hidden');
+}
+
+function closeGuideModal() {
+  const backdrop = $('guideModalBackdrop');
+  if (!backdrop || backdrop.classList.contains('hidden')) return;
+  const chk = $('guideDontShowChk');
+  if (chk && chk.checked) {
+    try { localStorage.setItem(GUIDE_STORAGE_KEY, '1'); } catch (e) {}
+  } else {
+    try { localStorage.removeItem(GUIDE_STORAGE_KEY); } catch (e) {}
+  }
+  backdrop.classList.add('hidden');
+  const openBtn = $('openGuideBtn');
+  if (openBtn) {
+    openBtn.classList.remove('guide-btn-pulse');
+    void openBtn.offsetWidth;
+    openBtn.classList.add('guide-btn-pulse');
+    setTimeout(() => openBtn.classList.remove('guide-btn-pulse'), 2000);
+  }
+}
+
+function positionHelpPopover(btn) {
+  const pop = $('sectionHelpPopover');
+  if (!pop || !btn || pop.classList.contains('hidden')) return;
+  const rect = btn.getBoundingClientRect();
+  const popRect = pop.getBoundingClientRect();
+  const gap = 8;
+  let top = rect.bottom + gap;
+  let left = rect.left - 12;
+  if (left + popRect.width > window.innerWidth - 12) {
+    left = window.innerWidth - popRect.width - 12;
+  }
+  if (left < 12) left = 12;
+  if (top + popRect.height > window.innerHeight - 12) {
+    const aboveTop = rect.top - popRect.height - gap;
+    top = aboveTop >= 12 ? aboveTop : Math.max(12, window.innerHeight - popRect.height - 12);
+  }
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+}
+
+function showHelpPopover(btn, pinned = false) {
+  const key = btn?.dataset?.help;
+  const doc = SECTION_HELP_DOCS[key];
+  const pop = $('sectionHelpPopover');
+  if (!doc || !pop) return;
+  clearTimeout(helpHideTimer);
+
+  if (activeHelpBtn && activeHelpBtn !== btn) {
+    activeHelpBtn.classList.remove('is-pinned');
+  }
+  activeHelpBtn = btn;
+  helpPinned = pinned;
+  btn.classList.toggle('is-pinned', pinned);
+
+  pop.innerHTML = `
+    <div class="help-popover-hdr">
+      <span>${doc.title}</span>
+      ${pinned ? '<span class="help-popover-pin-tag">已釘選・點外部關閉</span>' : '<span class="help-popover-pin-tag">點擊可釘選</span>'}
+    </div>
+    <ul>${doc.items.map(item => `<li>${item}</li>`).join('')}</ul>
+    <div class="help-popover-ftr">
+      <span>提示：右上角「📖 使用說明」可看完整指南</span>
+      ${pinned ? '<button type="button" class="secondary btn-sm" style="padding:2px 7px;font-size:11px;" onclick="hideHelpPopover(true)">關閉</button>' : ''}
+    </div>
+  `;
+  pop.classList.remove('hidden');
+  positionHelpPopover(btn);
+}
+
+function hideHelpPopover(force = false) {
+  clearTimeout(helpHideTimer);
+  if (!force && helpPinned) return;
+  const pop = $('sectionHelpPopover');
+  if (pop) pop.classList.add('hidden');
+  if (activeHelpBtn) {
+    activeHelpBtn.classList.remove('is-pinned');
+    activeHelpBtn = null;
+  }
+  helpPinned = false;
+}
+
+function scheduleHideHelpPopover() {
+  clearTimeout(helpHideTimer);
+  if (helpPinned) return;
+  helpHideTimer = setTimeout(() => hideHelpPopover(false), 160);
+}
+
+function setupSectionHelpTooltips() {
+  const pop = $('sectionHelpPopover');
+  document.querySelectorAll('.help-tip-btn[data-help]').forEach(btn => {
+    btn.addEventListener('mouseenter', () => {
+      if (!helpPinned || activeHelpBtn === btn) showHelpPopover(btn, helpPinned && activeHelpBtn === btn);
+    });
+    btn.addEventListener('mouseleave', scheduleHideHelpPopover);
+    btn.addEventListener('focus', () => {
+      if (!helpPinned) showHelpPopover(btn, false);
+    });
+    btn.addEventListener('blur', scheduleHideHelpPopover);
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      e.preventDefault();
+      if (helpPinned && activeHelpBtn === btn) {
+        hideHelpPopover(true);
+      } else {
+        showHelpPopover(btn, true);
+      }
+    });
+  });
+
+  if (pop) {
+    pop.addEventListener('mouseenter', () => clearTimeout(helpHideTimer));
+    pop.addEventListener('mouseleave', scheduleHideHelpPopover);
+  }
+
+  document.addEventListener('click', e => {
+    if (!helpPinned) return;
+    if (pop && pop.contains(e.target)) return;
+    if (activeHelpBtn && activeHelpBtn.contains(e.target)) return;
+    hideHelpPopover(true);
+  });
+
+  window.addEventListener('scroll', () => {
+    if (activeHelpBtn && !helpPinned) hideHelpPopover(true);
+    else if (activeHelpBtn && helpPinned) positionHelpPopover(activeHelpBtn);
+  }, { passive: true });
+
+  window.addEventListener('resize', () => {
+    if (activeHelpBtn) positionHelpPopover(activeHelpBtn);
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      const backdrop = $('guideModalBackdrop');
+      if (backdrop && !backdrop.classList.contains('hidden')) {
+        closeGuideModal();
+      } else if (activeHelpBtn) {
+        hideHelpPopover(true);
+      }
+    }
+  });
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  try { const s = localStorage.getItem('nikke_custom_bg'); if (s) applyCustomBg(s, false); } catch (e) {}
+  setupLazyEffBarObserver();
+  setupFullPageDragDrop();
+  setupSectionHelpTooltips();
+  initBookmarkletGuide();
+  try {
+    if (localStorage.getItem(GUIDE_STORAGE_KEY) !== '1') {
+      openGuideModal();
+    }
+  } catch (e) {
+    openGuideModal();
+  }
+});
+
+// 清空已匯入的所有資料
+function clearAllUploadedData() {
+  uploadedSheets = [];
+  allHits = [];
+  model = null;
+  memberSummary = [];
+  memberMapByKey = {};
+  newMemberPoint = null;
+  expandedKeys.clear();
+  if ($('fileInput')) $('fileInput').value = '';
+  $('dashboard').classList.add('hidden');
+  $('mappingBox').classList.add('hidden');
+  $('toggleMappingBtn').classList.add('hidden');
+  $('clearDataBtn').classList.add('hidden');
+  $('missingHitsDock').classList.add('hidden');
+}
+
+// 統一檔案讀取（支援疊加合併）
+async function handleUploadedFiles(files) {
+  if (!files?.length) return;
+
+  if (uploadedSheets.some(s => s.isSample)) {
+    uploadedSheets = [];
+  }
+
+  let addedCount = 0;
+  for (const file of files) {
+    const buf = await file.arrayBuffer();
+    let wb;
+    if (file.name.toLowerCase().endsWith('.csv')) {
+      let text = new TextDecoder('utf-8').decode(buf);
+      if (text.includes('\uFFFD')) {
+        try { text = new TextDecoder('big5').decode(buf); } catch (e) {}
+      }
+      wb = XLSX.read(text, { type: 'string' });
+    } else {
+      wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
+    }
+    wb.SheetNames.forEach(sName => {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[sName], { defval: '' });
+      if (rows.length) {
+        const entry = {
+          fileName: file.name,
+          sheetName: sName,
+          label: `${file.name}${wb.SheetNames.length > 1 ? `｜${sName}` : ''}`,
+          rows,
+          isSample: false
+        };
+        const existIdx = uploadedSheets.findIndex(s => s.fileName === file.name && s.sheetName === sName);
+        if (existIdx >= 0) {
+          uploadedSheets[existIdx] = entry;
+        } else {
+          uploadedSheets.push(entry);
+        }
+        addedCount++;
+      }
+    });
+  }
+
+  if (!uploadedSheets.length || addedCount === 0) {
+    return alert('未讀取到有效的 CSV 數據，請確認檔案內容是否為空！');
+  }
+
+  toggleMappingBox(false);
+  $('toggleMappingBtn').classList.remove('hidden');
+  $('toggleMappingBtn').textContent = `⚙️ 欄位設定 (${uploadedSheets.length}檔)`;
+  $('clearDataBtn').classList.remove('hidden');
+
+  $('sheetSelect').innerHTML =
+    (uploadedSheets.length > 1 ? `<option value="ALL">全部檔案合併（共 ${uploadedSheets.length} 份）</option>` : '') +
+    uploadedSheets.map((s, i) => `<option value="${i}">${esc(s.label)} (${s.rows.length}列)</option>`).join('');
+  $('sheetSelect').value = uploadedSheets.length === 1 ? '0' : 'ALL';
+  onSheetChange(true);
+}
+
+$('fileInput').addEventListener('change', e => {
+  const files = Array.from(e.target.files || []);
+  if (files.length) handleUploadedFiles(files);
+  e.target.value = '';
+});
+
+function onSheetChange(autoRun = false) {
+  const selVal = $('sheetSelect').value;
+  const first = (selVal === 'ALL' ? uploadedSheets : [uploadedSheets[parseInt(selVal, 10) || 0]]).find(s => s?.rows?.length);
+  if (!first) return;
+  const headers = Object.keys(first.rows[0]);
+  const fillSel = (id, kws, opt = false, excludeKws = []) => {
+    $(id).innerHTML = (opt ? '<option value="">(無/自動)</option>' : '') + headers.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join('');
+    let matched = null;
+    for (const k of kws) {
+      matched = headers.find(h => {
+        const hl = h.toLowerCase();
+        if (excludeKws.some(ex => hl.includes(ex.toLowerCase()))) return false;
+        return hl.includes(k.toLowerCase());
+      });
+      if (matched) break;
+    }
+    if (matched) $(id).value = matched;
+  };
+  fillSel('colName', ['成員名稱','成員','名稱','名字','ID','Name']);
+  fillSel('colLevel', ['同步器等級','同步','等級','Lv','Level']);
+  fillSel('colBoss', ['Boss名稱','Boss屬性','王名稱','王','Boss'], false, ['弱點','自身','階數','階段']);
+  fillSel('colWeak', ['Boss弱點','弱點屬性','弱點','Weak'], true);
+  fillSel('colStage', ['Boss階數','階數','階段','Stage','Tier','階'], true);
+  fillSel('colType', ['出刀性質','性質','尾刀','類型','Type'], true);
+  fillSel('colDmg', ['傷害(B)','傷害','輸出','Dmg','Damage'], false, ['原始']);
+  fillSel('colPower', ['隊伍總戰力','總戰力','戰力','Combat','Power'], true, ['1號位','2號位','3號位','4號位','5號位']);
+  fillSel('colGroup', ['聯盟','分組','團','Group'], true);
+  if (autoRun) runLongAnalysis();
+}
+
+function extractSquadFromRow(r) {
+  const squad = [];
+  for (let s = 1; s <= 5; s++) {
+    const uName = String(r[`${s}號位`] ?? '').trim();
+    const uLb = String(r[`${s}號位突破`] ?? '').trim();
+    const uAvatar = String(r[`${s}號位頭像`] ?? r[`${s}號位圖片`] ?? '').trim();
+    const cpRaw = parseFloat(String(r[`${s}號位戰力`] ?? r[`${s}號位個別戰力`] ?? '').replace(/,/g, ''));
+    const uCombat = (!isNaN(cpRaw) && cpRaw > 0) ? Math.round(cpRaw) : null;
+    if (uName || uAvatar || uLb || uCombat) {
+      squad.push({
+        slot: s,
+        name: uName || `${s}號位`,
+        lb: uLb,
+        avatar: /^https?:\/\//i.test(uAvatar) ? uAvatar : '',
+        combat: uCombat
+      });
+    }
+  }
+  if (!squad.length && r['隊伍配置']) {
+    String(r['隊伍配置']).split('/').map(s => s.trim()).filter(Boolean).slice(0, 5).forEach((uName, i) => squad.push({ slot: i + 1, name: uName, lb: '', avatar: '', combat: null }));
+  }
+  return squad;
+}
+
+function runLongAnalysis(overrideSheets = null, cols = null) {
+  const selVal = $('sheetSelect').value;
+  const sheets = overrideSheets || (selVal === 'ALL' ? uploadedSheets : [uploadedSheets[parseInt(selVal, 10) || 0]]);
+  if (!sheets?.length) return;
+  const cName = cols ? cols.colName : $('colName').value;
+  const cLv = cols ? cols.colLevel : $('colLevel').value;
+  const cBoss = cols ? cols.colBoss : $('colBoss').value;
+  const cWeak = cols ? (cols.colWeak || '') : $('colWeak').value;
+  const cStage = cols ? (cols.colStage || '') : $('colStage').value;
+  const cType = cols ? cols.colType : $('colType').value;
+  const cDmg = cols ? cols.colDmg : $('colDmg').value;
+  const cPower = cols ? (cols.colPower || '') : $('colPower').value;
+  const cGrp = cols ? cols.colGroup : $('colGroup').value;
+  const unit = (cols && typeof cols.unit === 'number') ? cols.unit : 1;
+
+  importedBossOrder = [];
+  importedBossElements = {};
+  sessionBossElements = {};
+  const weakVotes = {};
+  const hits = [];
+
+  sheets.forEach(s => {
+    const fallbackGrp = s.fileName ? s.fileName.replace(/\.[^.]+$/, '') : (s.sheetName || '主聯盟');
+    const rowKeys = s.rows?.length ? Object.keys(s.rows[0]) : [];
+    const cRawDmg = rowKeys.find(h => h.includes('原始傷害') || h.toLowerCase().includes('rawdmg')) || '';
+    (s.rows || []).forEach(r => {
+      const name = String(r[cName] || '').trim();
+      const lv = parseFloat(r[cLv]);
+      const rawBoss = String(r[cBoss] || '').trim();
+      const stageVal = cStage ? parseStageValue(r[cStage]) : null;
+      const bossHasInf = isInfiniteLabel(rawBoss);
+      const isInfinite = (stageVal === 4) || bossHasInf;
+      const boss = cleanInfiniteBossName(rawBoss) || rawBoss;
+      const weakEl = (cWeak ? parseWeakElement(r[cWeak]) : null) || parseWeakElement(rawBoss);
+      const typeStr = cType ? String(r[cType] || '').trim() : '正常刀';
+      const isFinisher = typeStr.includes('尾') || typeStr.toLowerCase().includes('fin');
+      const rawInputDmg = parseFloat(String(r[cDmg]).replace(/,/g, ''));
+      const dmg = rawInputDmg * unit;
+      const rawColVal = cRawDmg ? parseFloat(String(r[cRawDmg] || '').replace(/,/g, '')) : NaN;
+      const hasRawExactDmg = (!isNaN(rawColVal) && rawColVal > 0);
+      const rawExactDmg = hasRawExactDmg
+        ? Math.round(rawColVal)
+        : Math.round(dmg * 1e9);
+      const squad = extractSquadFromRow(r);
+      const cpRaw = cPower ? parseFloat(String(r[cPower] || '').replace(/,/g, '')) : null;
+      const squadCpSum = squad.reduce((acc, u) => acc + (Number(u.combat) || 0), 0);
+      const combatPower = (cpRaw && !isNaN(cpRaw) && cpRaw > 0) ? cpRaw : (squadCpSum > 0 ? squadCpSum : null);
+      const grp = (cGrp ? String(r[cGrp] || '').trim() : '') || fallbackGrp;
+      if (name && !isNaN(lv) && boss && !isNaN(dmg) && dmg > 0) {
+        if (!isInfinite && !importedBossOrder.includes(boss)) importedBossOrder.push(boss);
+        if (weakEl) {
+          if (!weakVotes[boss]) weakVotes[boss] = {};
+          weakVotes[boss][weakEl] = (weakVotes[boss][weakEl] || 0) + 1;
+        }
+        hits.push({
+          name, lv, prevLv: null,
+          boss, stage: stageVal || (isInfinite ? 4 : null), isInfinite,
+          isFinisher, dmg, rawExactDmg, hasRawExactDmg, combatPower, grp, squad
+        });
+      }
+    });
+  });
+
+  Object.entries(weakVotes).forEach(([boss, counts]) => {
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+    if (top) importedBossElements[boss] = top[0];
+  });
+
+  setDatasetAndAnalyze(hits);
+}
+
+// 內建範例數據
+function loadSampleData() {
+  const bosses = ['邪魔', '重金屬音樂', '母鯨', '重裝驚悚', '神罰'];
+  const weakMap = { '邪魔': '電擊', '重金屬音樂': '水冷', '母鯨': '鐵甲', '重裝驚悚': '風壓', '神罰': '燃燒' };
+  const mults = { '邪魔': 1.0, '重金屬音樂': 0.87, '母鯨': 0.87, '重裝驚悚': 0.85, '神罰': 0.78 };
+  const CDN = 'https://sg-tools-cdn.blablalink.com/character/mi/';
+  const squads = {
+    '邪魔': [['麗塔','3★','mi_c082_00_s.png',0.95],['納由塔','核+3','mi_c223_00_s.png',1.02],['灰姑娘','核+7(MAX)','mi_c511_00_s.png',1.15],['阿妮斯：閃耀夏日','核+2','mi_c015_00_s.png',1.04],['露姬','0★','mi_c272_00_s.png',0.86]],
+    '重金屬音樂': [['小美人魚','核+7(MAX)','mi_c513_00_s.png',1.12],['皇冠','核+4','mi_c330_00_s.png',1.03],['拉毗：小紅帽','核+7(MAX)','mi_c016_00_s.png',1.14],['愛麗絲','核+7(MAX)','mi_c191_00_s.png',1.10],['海倫','0★','mi_c352_00_s.png',0.88]],
+    '母鯨': [['皇冠','核+3','mi_c330_00_s.png',1.01],['白雪公主：重型武裝','核+2','mi_c471_00_s.png',1.03],['紅蓮：暗影','核+7(MAX)','mi_c225_00_s.png',1.16],['小紅帽','核+7(MAX)','mi_c470_00_s.png',1.14],['莉貝雷利奧','1★','mi_c262_00_s.png',0.91]],
+    '重裝驚悚': [['馬斯特：浪漫的女僕','3★','mi_c354_00_s.png',0.94],['格拉維','2★','mi_c514_00_s.png',0.93],['拉毗：小紅帽','核+5','mi_c016_00_s.png',1.11],['米哈拉：羈絆鎖鏈','核+3','mi_c162_00_s.png',1.04],['神罰','0★','mi_c260_00_s.png',0.87]],
+    '神罰': [['托比','2★','mi_c192_00_s.png',0.92],['阿爾卡娜：命運伴侶','核+4','mi_c583_00_s.png',1.02],['QUEEN（真）','核+7(MAX)','mi_c870_00_s.png',1.15],['德雷克','核+7(MAX)','mi_c101_00_s.png',1.09],['索林：霜雪車票','核+5','mi_c074_00_s.png',1.05]]
+  };
+  const sample = [];
+  for (let i = 1; i <= 32; i++) {
+    const lv = Math.round(740 + Math.random() * 200), skill = 0.82 + Math.random() * 0.42, grp = i <= 16 ? '主力一團' : '二團';
+    let hitPlan;
+    if (i % 7 === 0) {
+      hitPlan = [{ b: '神罰', st: 4 }, { b: '神罰', st: 4 }, { b: '神罰', st: 4 }];
+    } else if (i % 3 === 0) {
+      hitPlan = [{ b: bosses[i % 5], st: 2 }, { b: bosses[(i + 1) % 5], st: 3 }, { b: '神罰', st: 4 }];
+    } else {
+      hitPlan = [{ b: bosses[i % 5], st: 1 }, { b: bosses[(i + 1) % 5], st: 2 }, { b: bosses[(i + 2) % 5], st: 3 }];
+    }
+    if (i === 14) hitPlan = hitPlan.slice(0, 2);
+    if (i === 29) hitPlan = hitPlan.slice(0, 1);
+
+    hitPlan.forEach(p => {
+      const isFin = p.st < 4 && Math.random() < 0.14;
+      const baseDmg = Math.exp(1.14 + 0.00345 * lv) * mults[p.b] * skill;
+      const exactDmg = Math.round(baseDmg * (isFin ? 0.35 : (0.95 + Math.random() * 0.1)) * 1e9);
+      const dmg = +(exactDmg / 1e9).toFixed(2);
+      const baseUnitCp = lv * 950;
+      let totalCp = 0;
+      const row = {
+        聯盟: grp, 成員名稱: `玩家_${String(i).padStart(2,'0')}`, 同步器等級: lv,
+        Boss名稱: p.b, Boss弱點: weakMap[p.b], Boss階數: p.st, 出刀性質: isFin ? '尾刀' : '正常刀',
+        '傷害(B)': dmg, '原始傷害': exactDmg
+      };
+      (squads[p.b] || []).forEach((u, idx) => {
+        const uCp = Math.round(baseUnitCp * u[3] + (Math.random() * 24000 - 12000));
+        totalCp += uCp;
+        row[`${idx+1}號位`] = u[0];
+        row[`${idx+1}號位突破`] = u[1];
+        row[`${idx+1}號位頭像`] = CDN + u[2];
+        row[`${idx+1}號位戰力`] = uCp;
+      });
+      row['隊伍總戰力'] = totalCp;
+      sample.push(row);
+    });
+  }
+  uploadedSheets = [{ fileName: '範例數據', sheetName: '範例', label: '範例數據', rows: sample, isSample: true }];
+  toggleMappingBox(false);
+  $('toggleMappingBtn').classList.add('hidden');
+  $('clearDataBtn').classList.remove('hidden');
+  runLongAnalysis(uploadedSheets, {
+    colName: '成員名稱', colLevel: '同步器等級', colBoss: 'Boss名稱', colWeak: 'Boss弱點', colStage: 'Boss階數',
+    colType: '出刀性質', colDmg: '傷害(B)', colPower: '隊伍總戰力', colGroup: '聯盟', unit: 1
+  });
+}
+
+function setDatasetAndAnalyze(hits) {
+  if (!hits?.length) return alert('未讀取到有效的出刀數據，請檢查檔案內容！');
+  allHits = hits;
+  hasAnyAvatars = allHits.some(h => h.squad?.some(u => u.avatar));
+  hasAnyCombatPower = allHits.some(h => h.combatPower && h.combatPower > 0);
+
+  const guilds = [...new Set(allHits.map(h => h.grp))];
+  const totalMembers = new Set(allHits.map(h => `${h.grp}||${h.name}`)).size;
+  $('calcScopeSelect').innerHTML = guilds.length > 1
+    ? `<option value="ALL">全部聯盟合併計算（共 ${guilds.length} 盟 / ${totalMembers} 人）</option>` +
+      guilds.map(g => `<option value="${esc(g)}">僅獨立計算：【${esc(g)}】（${new Set(allHits.filter(h => h.grp === g).map(h => h.name)).size} 人）</option>`).join('')
+    : `<option value="ALL">【${esc(guilds[0])}】獨立計算（${totalMembers} 人）</option>`;
+  $('calcScopeSelect').value = 'ALL';
+  onCalcScopeChange();
+}
+
+function onCalcScopeChange() {
+  const scope = $('calcScopeSelect').value, guilds = [...new Set(allHits.map(h => h.grp))];
+  $('scopeHint').textContent = scope === 'ALL'
+    ? (guilds.length > 1 ? `目前將 ${guilds.join('、')} 納入同一回歸模型，共用基準線與 Boss 校正權重（共 ${uploadedSheets.length} 份檔案）` : `目前正在對【${guilds[0] || '主聯盟'}】進行獨立回歸分析`)
+    : `目前僅抽取【${scope}】獨立建立回歸模型、Boss 權重與盟內排名`;
+  executeRegression(scope === 'ALL' ? allHits : allHits.filter(h => h.grp === scope));
+}
+
+function solveLinearSystem(A, b) {
+  const n = b.length, M = A.map((row, i) => [...row, b[i]]);
+  for (let i = 0; i < n; i++) {
+    let maxR = i;
+    for (let k = i + 1; k < n; k++) if (Math.abs(M[k][i]) > Math.abs(M[maxR][i])) maxR = k;
+    [M[i], M[maxR]] = [M[maxR], M[i]];
+    for (let k = i + 1; k < n; k++) {
+      const f = M[k][i] / M[i][i];
+      for (let j = i; j <= n; j++) M[k][j] -= f * M[i][j];
+    }
+  }
+  const x = Array(n).fill(0);
+  for (let i = n - 1; i >= 0; i--) {
+    let sum = M[i][n];
+    for (let j = i + 1; j < n; j++) sum -= M[i][j] * x[j];
+    x[i] = sum / M[i][i];
+  }
+  return x;
+}
+
+function executeRegression(hits) {
+  const normalHits = hits.filter(h => !h.isFinisher);
+  if (normalHits.length < 5) return alert('有效正常刀數據不足（少於 5 刀），無法建立回歸模型！');
+
+  const bossCounts = {};
+  normalHits.forEach(h => bossCounts[h.boss] = (bossCounts[h.boss] || 0) + 1);
+  const bossList = Object.keys(bossCounts).sort((a, b) => bossCounts[b] - bossCounts[a]);
+  const baseBoss = bossList[0], otherBosses = bossList.slice(1), p = 2 + otherBosses.length;
+  const XtX = Array.from({ length: p }, () => Array(p).fill(0)), Xty = Array(p).fill(0), yArr = [];
+
+  normalHits.forEach(h => {
+    const x = [1, h.lv, ...otherBosses.map(b => h.boss === b ? 1 : 0)], y = Math.log(h.dmg);
+    yArr.push(y);
+    for (let i = 0; i < p; i++) { Xty[i] += x[i] * y; for (let j = 0; j < p; j++) XtX[i][j] += x[i] * x[j]; }
+  });
+
+  const beta = solveLinearSystem(XtX, Xty), intercept = beta[0], slope = beta[1], bossGamma = { [baseBoss]: 0 };
+  otherBosses.forEach((b, i) => bossGamma[b] = beta[2 + i]);
+
+  const yMean = yArr.reduce((a, b) => a + b, 0) / yArr.length;
+  let ssTot = 0, ssRes = 0;
+  normalHits.forEach((h, i) => {
+    ssTot += (yArr[i] - yMean) ** 2;
+    ssRes += (yArr[i] - (intercept + slope * h.lv + (bossGamma[h.boss] || 0))) ** 2;
+  });
+  const r2 = ssTot > 0 ? 1 - ssRes / ssTot : 0;
+
+  const infBossCounts = {};
+  hits.filter(h => h.isInfinite).forEach(h => infBossCounts[h.boss] = (infBossCounts[h.boss] || 0) + 1);
+  const detectedInfBoss = Object.keys(infBossCounts).sort((a, b) => infBossCounts[b] - infBossCounts[a])[0] || '';
+
+  model = { intercept, slope, bossGamma, bossList, baseBoss, r2, normalCount: normalHits.length, detectedInfBoss };
+
+  const map = {};
+  hits.forEach(h => {
+    const key = `${h.grp}||${h.name}`;
+    if (!map[key]) {
+      map[key] = {
+        key, name: h.name, grp: h.grp, lv: h.lv, prevLv: h.prevLv || null,
+        totalDmg: 0, normDmg: 0, expNormDmg: 0, normCnt: 0, finCnt: 0,
+        cpSum: 0, cpCnt: 0, bosses: [], hitDetails: []
+      };
+    }
+    const m = map[key];
+    if (!m.prevLv && h.prevLv) m.prevLv = h.prevLv;
+    const expDmg = Math.exp(intercept + slope * h.lv + (bossGamma[h.boss] || 0));
+    const hitEff = !h.isFinisher && expDmg > 0 ? h.dmg / expDmg : null;
+    m.totalDmg += h.dmg;
+    if (h.combatPower && h.combatPower > 0) {
+      m.cpSum += h.combatPower;
+      m.cpCnt++;
+    }
+    m.bosses.push(h.boss + (h.isInfinite ? '(♾)' : '') + (h.isFinisher ? '(尾)' : ''));
+    if (h.isFinisher) {
+      m.finCnt++;
+    } else {
+      m.normCnt++;
+      m.normDmg += h.dmg;
+      m.expNormDmg += expDmg;
+    }
+    m.hitDetails.push({
+      boss: h.boss, stage: h.stage, isInfinite: Boolean(h.isInfinite),
+      isFinisher: h.isFinisher, dmg: h.dmg, rawExactDmg: h.rawExactDmg || Math.round(h.dmg * 1e9), expDmg, hitEff,
+      combatPower: h.combatPower || null, squad: h.squad || []
+    });
+  });
+
+  memberSummary = Object.values(map).map(m => {
+    const eff = m.normCnt > 0 && m.expNormDmg > 0 ? m.normDmg / m.expNormDmg : null;
+    const std3Hit = eff !== null ? 3 * Math.exp(intercept + slope * m.lv) * eff : null;
+    const avgCombatPower = m.cpCnt > 0 ? m.cpSum / m.cpCnt : null;
+    let tier = '收尾專員', tierCls = 'finisher';
+    if (eff !== null) {
+      if (eff >= 1.15) { tier = 'S+ 頂尖'; tierCls = 'Splus'; }
+      else if (eff >= 1.05) { tier = 'S 優良'; tierCls = 'S'; }
+      else if (eff >= 0.95) { tier = 'A 達標'; tierCls = 'A'; }
+      else if (eff >= 0.85) { tier = 'B 觀察'; tierCls = 'B'; }
+      else { tier = 'C 警戒'; tierCls = 'C'; }
+    }
+    return { ...m, eff, std3Hit, avgCombatPower, tier, tierCls };
+  });
+
+  memberSummary.sort((a, b) => (b.eff ?? -1) - (a.eff ?? -1));
+  memberSummary.forEach((m, i) => {
+    m.rank = i + 1;
+    m.anonId = i + 1;
+  });
+  memberMapByKey = Object.fromEntries(memberSummary.map(m => [m.key, m]));
+
+  $('dashboard').classList.remove('hidden');
+  $('kpiCount').textContent = `${memberSummary.length} 人 / ${normalHits.length} 刀`;
+  $('kpiR2').textContent = `${(r2 * 100).toFixed(1)}%`;
+  $('kpiGrowth').textContent = `+${((Math.exp(slope * 10) - 1) * 100).toFixed(2)}%`;
+  $('kpiBase').textContent = baseBoss;
+
+  const bossOpts = bossList.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+  ['hit1Boss', 'hit2Boss', 'hit3Boss'].forEach((id, i) => {
+    $(id).innerHTML = bossOpts;
+    if (bossList[i % bossList.length]) $(id).value = bossList[i % bossList.length];
+  });
+
+  const guilds = [...new Set(memberSummary.map(m => m.grp))];
+  const guildOpts = `<option value="ALL">全部聯盟 (${memberSummary.length}人)</option>` +
+    guilds.map(g => `<option value="${esc(g)}">${esc(g)} (${memberSummary.filter(m => m.grp === g).length}人)</option>`).join('');
+  ['scatterGuildFilter', 'guildFilter', 'overviewGuildFilter', 'effBarGuildFilter'].forEach(id => {
+    $(id).innerHTML = guildOpts;
+    $(id).value = 'ALL';
+  });
+
+  missingDockGuild = 'ALL';
+  missingDockInitialized = false;
+  rebuildMissingCache();
+  expandedKeys.clear();
+
+  if (newMemberPoint) {
+    updateNewMember(true);
+  } else {
+    $('newResult').innerHTML = '請點擊按鈕計算定位結果';
+  }
+
+  renderScatter();
+  renderOverviewMatrix();
+  requestEffBarRender();
+  renderBossChart();
+  renderMemberTable();
+  renderMissingHitsDock(true);
+}
+
+// 右側浮動「未滿 3 刀 / 缺刀追蹤」部件
+function rebuildMissingCache() {
+  cachedMissingAll = memberSummary
+    .filter(m => m.hitDetails.length < 3)
+    .sort((a, b) => a.hitDetails.length - b.hitDetails.length || a.rank - b.rank);
+  cachedMissingByGuild = {};
+  cachedMissingAll.forEach(m => {
+    if (!cachedMissingByGuild[m.grp]) cachedMissingByGuild[m.grp] = [];
+    cachedMissingByGuild[m.grp].push(m);
+  });
+}
+
+function getMissingHitMembers(guildFilter = 'ALL', countFilter = 'ALL') {
+  const base = guildFilter === 'ALL' ? cachedMissingAll : (cachedMissingByGuild[guildFilter] || []);
+  if (countFilter === 'ALL') return base;
+  return base.filter(m => String(m.hitDetails.length) === countFilter);
+}
+
+function toggleMissingDock(minimized, e) {
+  if (e) e.stopPropagation();
+  if (missingDockMinimized === minimized) return;
+  missingDockMinimized = minimized;
+  const dock = $('missingHitsDock');
+  const miniEl = $('missingDockMini');
+  const panelEl = $('missingDockPanel');
+  if (!dock || !miniEl || !panelEl) {
+    renderMissingHitsDock(true);
+    return;
+  }
+  dock.classList.toggle('is-minimized', minimized);
+  miniEl.classList.toggle('hidden', !minimized);
+  panelEl.classList.toggle('hidden', minimized);
+}
+
+function focusMissingMember(key) {
+  const m = memberMapByKey[key];
+  if (!m) return;
+  if ($('guildFilter').value !== 'ALL' && $('guildFilter').value !== m.grp) {
+    $('guildFilter').value = 'ALL';
+  }
+  $('searchInput').value = '';
+  expandedKeys.add(key);
+  renderMemberTable();
+  const card = $('leaderboardCard');
+  if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => {
+    const row = Array.from(document.querySelectorAll('#memberTbody tr.member-row')).find(r => r.dataset.key === key);
+    if (row) {
+      row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      row.classList.add('highlight-flash');
+      setTimeout(() => row.classList.remove('highlight-flash'), 1400);
+    }
+  }, 150);
+}
+
+function copyMissingHitsList() {
+  const list = getMissingHitMembers(missingDockGuild, missingDockFilter);
+  if (!list.length) return;
+  const guilds = [...new Set(memberSummary.map(m => m.grp))];
+  const lines = ['【聯盟戰缺刀提醒】'];
+  list.forEach(m => {
+    const used = m.hitDetails.length;
+    const miss = 3 - used;
+    const gTag = guilds.length > 1 ? `[${m.grp}] ` : '';
+    lines.push(`• ${gTag}${getDisplayName(m)}：已出 ${used}/3 刀（缺 ${miss} 刀）`);
+  });
+  const text = lines.join('\n');
+  navigator.clipboard?.writeText(text).then(() => {
+    const btn = $('copyMissingBtn');
+    if (btn) {
+      const old = btn.textContent;
+      btn.textContent = '✓ 已複製名單';
+      setTimeout(() => { btn.textContent = old; }, 1600);
+    }
+  }).catch(() => {
+    prompt('請複製以下缺刀名單：', text);
+  });
+}
+
+function renderMissingHitsDock(rebuildShell = false) {
+  const dock = $('missingHitsDock');
+  if (!dock || !model) return;
+  dock.classList.remove('hidden');
+
+  const totalMissingCount = cachedMissingAll.length;
+  const guilds = [...new Set(memberSummary.map(m => m.grp))];
+
+  if (!missingDockInitialized || rebuildShell) {
+    const guildSelectHtml = guilds.length > 1
+      ? `<select id="missingGuildSelect" onchange="missingDockGuild=this.value;renderMissingHitsDock(false)">
+          <option value="ALL">全部聯盟 (${totalMissingCount})</option>
+          ${guilds.map(g => `<option value="${esc(g)}">${esc(g)} (${(cachedMissingByGuild[g] || []).length})</option>`).join('')}
+        </select>`
+      : '';
+
+    dock.innerHTML = `
+      <div id="missingDockMini" class="missing-dock-mini-btn ${missingDockMinimized ? '' : 'hidden'}" onclick="toggleMissingDock(false, event)" title="點擊展開未滿 3 刀追蹤列表">
+        <span>⚠️ 缺刀追蹤</span>
+        <span id="missingMiniPill" class="missing-count-pill ${totalMissingCount === 0 ? 'is-zero' : ''}">${totalMissingCount} 人</span>
+      </div>
+      <div id="missingDockPanel" class="${missingDockMinimized ? 'hidden' : ''}">
+        <div class="missing-dock-hdr">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span>⚠️ 未滿 3 刀追蹤</span>
+            <span id="missingHdrPill" class="missing-count-pill ${totalMissingCount === 0 ? 'is-zero' : ''}">${totalMissingCount} 人</span>
+          </div>
+          <button type="button" class="secondary btn-sm" style="padding:3px 9px;font-size:12px;line-height:1.2;" onclick="toggleMissingDock(true, event)" title="縮小至右下角">－</button>
+        </div>
+        <div class="missing-dock-controls">
+          ${guildSelectHtml}
+          <select id="missingCountSelect" onchange="missingDockFilter=this.value;renderMissingHitsDock(false)">
+            <option value="ALL">全部未滿 (<3刀)</option>
+            <option value="1">僅出 1 刀 (缺2刀)</option>
+            <option value="2">僅出 2 刀 (缺1刀)</option>
+          </select>
+        </div>
+        <div id="missingDockList" class="missing-dock-list"></div>
+        <div class="missing-dock-ftr">
+          <span id="missingShownCount" style="font-size:11px;color:var(--muted);">顯示 0 位</span>
+          <button type="button" id="copyMissingBtn" class="btn-sm" style="padding:4px 9px;font-size:11px;" onclick="copyMissingHitsList()">📋 複製缺刀名單</button>
+        </div>
+      </div>
+    `;
+    missingDockInitialized = true;
+  }
+
+  dock.classList.toggle('is-minimized', missingDockMinimized);
+  const miniEl = $('missingDockMini');
+  const panelEl = $('missingDockPanel');
+  if (miniEl) miniEl.classList.toggle('hidden', !missingDockMinimized);
+  if (panelEl) panelEl.classList.toggle('hidden', missingDockMinimized);
+
+  if ($('missingGuildSelect')) $('missingGuildSelect').value = missingDockGuild;
+  if ($('missingCountSelect')) $('missingCountSelect').value = missingDockFilter;
+
+  const filtered = getMissingHitMembers(missingDockGuild, missingDockFilter);
+  const listEl = $('missingDockList');
+  if (listEl) {
+    listEl.innerHTML = filtered.length
+      ? filtered.map(m => {
+          const used = m.hitDetails.length;
+          const miss = 3 - used;
+          return `<div class="missing-item" data-key="${esc(m.key)}" onclick="focusMissingMember(this.dataset.key)" title="點擊在排行榜中定位並展開此成員">
+            <div style="min-width:0;overflow:hidden;">
+              <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(getDisplayName(m))}</div>
+              <div style="font-size:10.5px;color:var(--muted);">${guilds.length > 1 ? `${esc(m.grp)}・` : ''}Lv.${m.lv}・已出 ${used}/3 刀</div>
+            </div>
+            <span class="${miss >= 2 ? 'missing-tag-2' : 'missing-tag-1'}">缺 ${miss} 刀</span>
+          </div>`;
+        }).join('')
+      : `<div style="padding:18px 8px;text-align:center;color:var(--muted);font-size:12px;">🎉 目前篩選範圍全員皆已出滿 3 刀！</div>`;
+  }
+
+  const shownEl = $('missingShownCount');
+  if (shownEl) shownEl.textContent = `顯示 ${filtered.length} 位`;
+  const copyBtn = $('copyMissingBtn');
+  if (copyBtn) {
+    copyBtn.disabled = filtered.length === 0;
+    copyBtn.style.opacity = filtered.length === 0 ? '0.45' : '';
+    copyBtn.style.cursor = filtered.length === 0 ? 'not-allowed' : '';
+  }
+}
+
+// 一鍵匯出 PNG 功能
+function exportScatterPng() {
+  if (!model) return;
+  const gFilter = $('scatterGuildFilter').value;
+  const suffix = gFilter === 'ALL' ? '全聯盟' : gFilter;
+  Plotly.downloadImage('scatterChart', {
+    format: 'png',
+    width: 1400,
+    height: 820,
+    scale: 2,
+    filename: `妮姬聯盟戰_回歸散點圖_${suffix}`
+  });
+}
+
+function exportEffBarPng() {
+  if (!model) return;
+  if (collapsedSections.effBar) {
+    toggleCardSection('effBar');
+  }
+  if (effBarDirty) renderEffBarChart();
+  const gFilter = $('effBarGuildFilter').value;
+  const suffix = gFilter === 'ALL' ? '全聯盟' : gFilter;
+  const h = Math.max(720, parseInt($('effBarChart').style.height || '600', 10));
+  Plotly.downloadImage('effBarChart', {
+    format: 'png',
+    width: 1400,
+    height: h,
+    scale: 2,
+    filename: `妮姬聯盟戰_淨效率柱狀圖_${suffix}`
+  });
+}
+
+function exportLeaderboardPng() {
+  if (!model) return;
+  const list = getFilteredMembers();
+  if (!list.length) return alert('目前沒有可匯出的排行榜資料！');
+
+  const tc = getThemeColors();
+  const showGuild = new Set(list.map(m => m.grp)).size > 1;
+  const scale = 2;
+  const padX = 24, padY = 22, headerH = 64, thH = 38, rowH = 34;
+
+  const cols = [
+    { label: '排名', w: 62, align: 'center', val: m => String(m.rank) },
+    ...(showGuild ? [{ label: '聯盟', w: 105, align: 'center', val: m => m.grp }] : []),
+    { label: '成員名稱', w: 175, align: 'left', val: m => getDisplayName(m), bold: true },
+    { label: '同步器', w: 78, align: 'center', val: m => String(m.lv) },
+    { label: '總傷(B)', w: 92, align: 'right', val: m => m.totalDmg.toFixed(2) },
+    { label: '正常/尾', w: 78, align: 'center', val: m => `${m.normCnt} / ${m.finCnt}` },
+    { label: '淨效率', w: 92, align: 'right', val: m => m.eff !== null ? `${(m.eff * 100).toFixed(1)}%` : '-', bold: true, colorFn: m => m.eff !== null ? getTierColor(m.eff, tc.isLight) : '#c084fc' },
+    { label: '標準化3刀(B)', w: 112, align: 'right', val: m => m.std3Hit !== null ? m.std3Hit.toFixed(1) : '-' },
+    { label: '評級', w: 96, align: 'center', val: m => m.tier, isBadge: true }
+  ];
+
+  const tableW = cols.reduce((s, c) => s + c.w, 0);
+  const canvasW = tableW + padX * 2;
+  const canvasH = padY * 2 + headerH + thH + list.length * rowH;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = canvasW * scale;
+  canvas.height = canvasH * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+
+  ctx.fillStyle = tc.bg;
+  ctx.fillRect(0, 0, canvasW, canvasH);
+
+  ctx.fillStyle = tc.card;
+  ctx.strokeStyle = tc.border;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(padX - 8, padY - 6, tableW + 16, canvasH - padY * 2 + 12, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  const gFilter = $('guildFilter').value;
+  const scopeTxt = gFilter === 'ALL' ? '全聯盟' : gFilter;
+  const nowStr = new Date().toLocaleString('zh-TW', { hour12: false });
+  ctx.fillStyle = tc.text;
+  ctx.font = 'bold 18px "Microsoft JhengHei", "PingFang TC", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`妮姬聯盟戰｜成員淨效率排行榜（${scopeTxt}）`, padX + 4, padY + 18);
+
+  ctx.fillStyle = tc.muted;
+  ctx.font = '12px "Microsoft JhengHei", "PingFang TC", sans-serif';
+  ctx.fillText(`共 ${list.length} 名成員・基準 Boss：${model.baseBoss}・匯出時間：${nowStr}`, padX + 4, padY + 42);
+
+  const tableTop = padY + headerH;
+  ctx.fillStyle = tc.surface;
+  ctx.fillRect(padX, tableTop, tableW, thH);
+  ctx.strokeStyle = tc.border;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(padX, tableTop + thH);
+  ctx.lineTo(padX + tableW, tableTop + thH);
+  ctx.stroke();
+
+  let curX = padX;
+  ctx.fillStyle = tc.muted;
+  ctx.font = 'bold 12.5px "Microsoft JhengHei", "PingFang TC", sans-serif';
+  cols.forEach(c => {
+    const tx = c.align === 'center' ? curX + c.w / 2 : c.align === 'right' ? curX + c.w - 10 : curX + 10;
+    ctx.textAlign = c.align;
+    ctx.fillText(c.label, tx, tableTop + thH / 2);
+    curX += c.w;
+  });
+
+  const badgeStyleMap = {
+    Splus: { bg: '#14532d', fg: '#86efac' },
+    S: { bg: '#1e3a8a', fg: '#93c5fd' },
+    A: { bg: '#334155', fg: '#e2e8f0' },
+    B: { bg: '#713f12', fg: '#fde047' },
+    C: { bg: '#7f1d1d', fg: '#fca5a5' },
+    finisher: { bg: '#4c1d95', fg: '#ddd6fe' }
+  };
+
+  list.forEach((m, rIdx) => {
+    const ry = tableTop + thH + rIdx * rowH;
+    if (rIdx % 2 === 1) {
+      ctx.fillStyle = tc.isLight ? 'rgba(15, 23, 42, 0.03)' : 'rgba(255, 255, 255, 0.025)';
+      ctx.fillRect(padX, ry, tableW, rowH);
+    }
+    ctx.strokeStyle = tc.border;
+    ctx.beginPath();
+    ctx.moveTo(padX, ry + rowH);
+    ctx.lineTo(padX + tableW, ry + rowH);
+    ctx.stroke();
+
+    let cx = padX;
+    cols.forEach(c => {
+      const txt = c.val(m);
+      if (c.isBadge) {
+        const bs = badgeStyleMap[m.tierCls] || badgeStyleMap.A;
+        const bw = 72, bh = 21;
+        const bx = cx + (c.w - bw) / 2;
+        const by = ry + (rowH - bh) / 2;
+        ctx.fillStyle = bs.bg;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bw, bh, 10);
+        ctx.fill();
+        ctx.fillStyle = bs.fg;
+        ctx.font = 'bold 11.5px "Microsoft JhengHei", "PingFang TC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(txt, cx + c.w / 2, ry + rowH / 2 + 0.5);
+      } else {
+        ctx.fillStyle = c.colorFn ? c.colorFn(m) : tc.text;
+        ctx.font = `${c.bold ? 'bold ' : ''}12.5px "Microsoft JhengHei", "PingFang TC", sans-serif`;
+        ctx.textAlign = c.align;
+        const tx = c.align === 'center' ? cx + c.w / 2 : c.align === 'right' ? cx + c.w - 10 : cx + 10;
+        ctx.fillText(txt, tx, ry + rowH / 2 + 0.5);
+      }
+      cx += c.w;
+    });
+  });
+
+  const a = document.createElement('a');
+  a.download = `妮姬聯盟戰_淨效率排行榜_${scopeTxt}.png`;
+  a.href = canvas.toDataURL('image/png');
+  a.click();
+}
+
+function getRegularBosses() {
+  const seen = new Set();
+  const base = [];
+  const push = b => { if (b && !seen.has(b)) { seen.add(b); base.push(b); } };
+  importedBossOrder.forEach(push);
+  (model?.bossList || []).forEach(push);
+  memberSummary.forEach(m => m.hitDetails.forEach(h => { if (!h.isInfinite) push(h.boss); }));
+
+  if (!userBossOrder.length) return base;
+  const baseSet = new Set(base);
+  const custom = userBossOrder.filter(b => baseSet.has(b));
+  const rest = base.filter(b => !custom.includes(b));
+  return [...custom, ...rest];
+}
+
+function getActiveInfiniteBoss(regularBosses) {
+  if (userInfiniteBoss && regularBosses.includes(userInfiniteBoss)) return userInfiniteBoss;
+  if (model?.detectedInfBoss) return model.detectedInfBoss;
+  if (regularBosses.includes('神罰')) return '神罰';
+  return regularBosses[regularBosses.length - 1] || '';
+}
+
+function toggleAttrPanel() {
+  const p = $('attrPanel'), b = $('toggleAttrBtn');
+  p.classList.toggle('hidden');
+  b.classList.toggle('active-toggle', !p.classList.contains('hidden'));
+}
+
+function toggleOverviewFull() {
+  const w = $('overviewWrap'), b = $('toggleOverviewFullBtn');
+  w.classList.toggle('is-full');
+  const isFull = w.classList.contains('is-full');
+  b.textContent = isFull ? '收合高度' : '完整展開';
+  b.classList.toggle('active-toggle', isFull);
+}
+
+// 取得第 idx 欄（0:1王, 1:2王, 2:3王, 3:4王, 4:5王）的 Normal 1～10 階總血量(B)
+function getBossNormalHpBBySlot(slotIdx) {
+  const scale = DEFAULT_DAY1_NORMAL_HP_B > 0 ? (day1NormalHpB / DEFAULT_DAY1_NORMAL_HP_B) : 1;
+  const baseB = (slotIdx === 2 || slotIdx === 4) ? NORMAL_BOSS_35_HP_B : NORMAL_BOSS_124_HP_B;
+  return baseB * scale;
+}
+
+function editDay1NormalHp() {
+  const input = prompt(
+    '請輸入 Normal（1～10 階共 50 隻王）總血量（單位：B）：\n' +
+    '• 1王 / 2王 / 4王（Lv1~10 單王）：5,775,929,370（約 5.78 B）\n' +
+    '• 3王 / 5王（Lv1~10 單王）：8,869,500,544（約 8.87 B）\n' +
+    '• 標準 5 王 50 隻總血量：35.066789198（即 35.07 B / 35,066,789,198）\n' +
+    '• 留空可恢復標準預設值 35.07 B',
+    day1NormalHpB.toFixed(6)
+  );
+  if (input === null) return;
+  const trimmed = input.trim();
+  if (trimmed === '') {
+    day1NormalHpB = DEFAULT_DAY1_NORMAL_HP_B;
+  } else {
+    const val = parseFloat(trimmed);
+    if (isNaN(val) || val < 0) return alert('請輸入有效的非負數字（單位：B）！');
+    day1NormalHpB = val;
+  }
+  try { localStorage.setItem('nikke_day1_normal_hp_b', String(day1NormalHpB)); } catch (e) {}
+  renderOverviewMatrix();
+}
+
+function toggleOverviewAvatars(forceVal = null) {
+  showOverviewAvatars = forceVal !== null ? Boolean(forceVal) : !showOverviewAvatars;
+  const chk = $('toggleOverviewAvatarsChk');
+  if (chk) chk.checked = showOverviewAvatars;
+  renderOverviewMatrix();
+}
+
+function onBossElementChange(bossName, elKey) {
+  sessionBossElements[bossName] = elKey;
+  userBossElements[bossName] = elKey;
+  try { localStorage.setItem('nikke_boss_elements', JSON.stringify(userBossElements)); } catch (e) {}
+  renderOverviewMatrix();
+  renderBossChart();
+  renderMemberTable();
+}
+
+function onInfBossChange(bossName) {
+  userInfiniteBoss = bossName;
+  try { localStorage.setItem('nikke_inf_boss', userInfiniteBoss); } catch (e) {}
+  renderOverviewMatrix();
+}
+
+function resetBossElements() {
+  sessionBossElements = {};
+  userBossElements = {};
+  userInfiniteBoss = '';
+  try {
+    localStorage.removeItem('nikke_boss_elements');
+    localStorage.removeItem('nikke_inf_boss');
+  } catch (e) {}
+  renderOverviewMatrix();
+  renderBossChart();
+  renderMemberTable();
+}
+
+function resetBossOrder() {
+  userBossOrder = [];
+  try {
+    localStorage.removeItem('nikke_boss_order');
+  } catch (e) {}
+  renderOverviewMatrix();
+}
+
+function bindBossColumnDrag() {
+  const ths = Array.from(document.querySelectorAll('#overviewTable th.draggable-boss'));
+  const clearHints = () => ths.forEach(el => el.classList.remove('drag-over-left', 'drag-over-right', 'dragging-col'));
+
+  ths.forEach(th => {
+    th.addEventListener('dragstart', e => {
+      draggedBossName = th.dataset.boss;
+      wasDraggingBoss = true;
+      th.classList.add('dragging-col');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', draggedBossName);
+    });
+
+    th.addEventListener('dragover', e => {
+      if (!draggedBossName || draggedBossName === th.dataset.boss) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const rect = th.getBoundingClientRect();
+      const placeAfter = e.clientX > rect.left + rect.width / 2;
+      ths.forEach(el => el.classList.remove('drag-over-left', 'drag-over-right'));
+      th.classList.add(placeAfter ? 'drag-over-right' : 'drag-over-left');
+    });
+
+    th.addEventListener('dragleave', () => {
+      th.classList.remove('drag-over-left', 'drag-over-right');
+    });
+
+    th.addEventListener('drop', e => {
+      e.preventDefault();
+      const targetBoss = th.dataset.boss;
+      const sourceBoss = draggedBossName || e.dataTransfer.getData('text/plain');
+      if (!sourceBoss || !targetBoss || sourceBoss === targetBoss) {
+        clearHints();
+        draggedBossName = null;
+        return;
+      }
+      const rect = th.getBoundingClientRect();
+      const placeAfter = e.clientX > rect.left + rect.width / 2;
+
+      const currentOrder = getRegularBosses();
+      const fromIdx = currentOrder.indexOf(sourceBoss);
+      if (fromIdx === -1) {
+        clearHints();
+        draggedBossName = null;
+        return;
+      }
+      currentOrder.splice(fromIdx, 1);
+      let insertIdx = currentOrder.indexOf(targetBoss);
+      if (insertIdx === -1) insertIdx = currentOrder.length;
+      else if (placeAfter) insertIdx += 1;
+      currentOrder.splice(insertIdx, 0, sourceBoss);
+
+      userBossOrder = currentOrder;
+      try { localStorage.setItem('nikke_boss_order', JSON.stringify(userBossOrder)); } catch (err) {}
+      clearHints();
+      draggedBossName = null;
+      renderOverviewMatrix();
+    });
+
+    th.addEventListener('dragend', () => {
+      clearHints();
+      draggedBossName = null;
+      setTimeout(() => { wasDraggingBoss = false; }, 60);
+    });
+  });
+}
+
+// 總覽表懸浮隊伍頭像預覽卡片控制
+function showHitPopover(e, mKey, hitIdx) {
+  const m = memberMapByKey[mKey];
+  const h = m?.hitDetails?.[hitIdx];
+  const pop = $('hitHoverPopover');
+  if (!m || !h || !pop) return;
+
+  const tc = getThemeColors();
+  const stageStr = h.isInfinite ? '♾ 第 4 階無限' : (h.stage ? `第 ${h.stage} 階` : '常規階');
+  const effStr = h.hitEff ? `效率 ${(h.hitEff * 100).toFixed(1)}%` : '尾刀（不計回歸）';
+  const effCol = h.hitEff ? getTierColor(h.hitEff, tc.isLight) : 'var(--finisher-text)';
+  const cpStr = h.combatPower ? `⚔️ 隊伍總戰力 ${formatCombatPower(h.combatPower)} (${Math.round(h.combatPower).toLocaleString('en-US')})` : '';
+  const exactDmgStr = formatFullDamage(h) + (h.hasRawExactDmg === false ? ' (估)' : '');
+  const squadHtml = h.squad?.length
+    ? renderNikkeSquadGrid(h.squad, true)
+    : `<div style="color:var(--muted);font-size:11px;">（此筆紀錄無隊伍明細）</div>`;
+
+  pop.innerHTML = `
+    <div class="hover-popover-hdr">
+      <strong style="font-size:13.5px;">${esc(getDisplayName(m))}</strong>
+      <div class="hover-popover-dmg-wrap">
+        <strong class="hover-popover-dmg" style="color:${h.isFinisher ? 'var(--finisher-text)' : 'var(--accent)'};">${h.dmg.toFixed(2)} B</strong>
+        <span class="hover-popover-exact">${esc(exactDmgStr)}</span>
+      </div>
+    </div>
+    <div class="hover-popover-meta">
+      <span>${esc(h.boss)}・${stageStr}</span>
+      <span class="hover-popover-eff" style="color:${effCol};">${effStr}</span>
+    </div>
+    ${cpStr ? `<div style="font-size:11px;color:var(--accent);margin-bottom:2px;font-weight:600;">${cpStr}</div>` : ''}
+    ${squadHtml}
+  `;
+  pop.classList.remove('hidden');
+  moveHitPopover(e);
+}
+
+function moveHitPopover(e) {
+  const pop = $('hitHoverPopover');
+  if (!pop || pop.classList.contains('hidden')) return;
+  const pad = 14;
+  const rect = pop.getBoundingClientRect();
+  let left = e.clientX + pad;
+  let top = e.clientY + pad;
+  if (left + rect.width > window.innerWidth - 10) left = Math.max(10, e.clientX - rect.width - pad);
+  if (top + rect.height > window.innerHeight - 10) top = Math.max(10, e.clientY - rect.height - pad);
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+}
+
+function hideHitPopover() {
+  const pop = $('hitHoverPopover');
+  if (pop) pop.classList.add('hidden');
+}
+
+function bindOverviewHoverPopovers() {
+  const wrap = $('overviewWrap');
+  if (!wrap) return;
+  wrap.onscroll = hideHitPopover;
+  wrap.onmouseleave = hideHitPopover;
+  document.querySelectorAll('#overviewTable .hit-entry').forEach(el => {
+    el.addEventListener('mouseenter', e => showHitPopover(e, el.dataset.mkey, Number(el.dataset.hidx)));
+    el.addEventListener('mousemove', moveHitPopover);
+    el.addEventListener('mouseleave', hideHitPopover);
+  });
+}
+
+function sortOverviewTable(key) {
+  if (wasDraggingBoss) return;
+  const defaultAsc = (key === 'name' || key === 'grp');
+  if (overviewSortState.key === key) {
+    overviewSortState.dir = overviewSortState.dir === 'asc' ? 'desc' : 'asc';
+  } else {
+    overviewSortState.key = key;
+    overviewSortState.dir = defaultAsc ? 'asc' : 'desc';
+  }
+  renderOverviewMatrix();
+}
+
+// 全聯盟出刀總覽矩陣表
+function renderOverviewMatrix() {
+  if (!model) return;
+  hideHitPopover();
+  const tc = getThemeColors();
+  const gFilter = $('overviewGuildFilter').value;
+  const unitMode = $('overviewUnitSelect').value;
+
+  let rows = gFilter === 'ALL' ? [...memberSummary] : memberSummary.filter(m => m.grp === gFilter);
+  const { key: sortKey, dir: sortDir } = overviewSortState;
+  const mul = sortDir === 'asc' ? 1 : -1;
+
+  const getBossMetric = (m, bossName) => {
+    const hits = m.hitDetails.filter(h => !h.isInfinite && h.boss === bossName);
+    return { cnt: hits.length, sum: hits.reduce((s, h) => s + h.dmg, 0) };
+  };
+  const getInfMetric = m => {
+    const hits = m.hitDetails.filter(h => h.isInfinite);
+    return { cnt: hits.length, sum: hits.reduce((s, h) => s + h.dmg, 0) };
+  };
+
+  rows.sort((a, b) => {
+    if (sortKey === 'name') {
+      const cmp = getDisplayName(a).localeCompare(getDisplayName(b), 'zh-Hant');
+      return cmp !== 0 ? cmp * mul : b.totalDmg - a.totalDmg;
+    }
+    if (sortKey === 'grp') {
+      const cmp = a.grp.localeCompare(b.grp, 'zh-Hant');
+      return cmp !== 0 ? cmp * mul : b.totalDmg - a.totalDmg;
+    }
+    if (sortKey === 'lv') return (a.lv - b.lv) * mul || (b.totalDmg - a.totalDmg);
+    if (sortKey === 'totalDmg') return (a.totalDmg - b.totalDmg) * mul;
+    if (sortKey === 'eff') {
+      if (a.eff === null && b.eff === null) return b.totalDmg - a.totalDmg;
+      if (a.eff === null) return 1;
+      if (b.eff === null) return -1;
+      return (a.eff - b.eff) * mul;
+    }
+    if (sortKey === 'infinite') {
+      const ma = getInfMetric(a), mb = getInfMetric(b);
+      if (ma.cnt === 0 && mb.cnt === 0) return b.totalDmg - a.totalDmg;
+      if (ma.cnt === 0) return 1;
+      if (mb.cnt === 0) return -1;
+      return (ma.sum - mb.sum) * mul;
+    }
+    if (sortKey.startsWith('boss:')) {
+      const bName = sortKey.slice(5);
+      const ma = getBossMetric(a, bName), mb = getBossMetric(b, bName);
+      if (ma.cnt === 0 && mb.cnt === 0) return b.totalDmg - a.totalDmg;
+      if (ma.cnt === 0) return 1;
+      if (mb.cnt === 0) return -1;
+      return (ma.sum - mb.sum) * mul;
+    }
+    return b.totalDmg - a.totalDmg;
+  });
+
+  const regularBosses = getRegularBosses();
+  const infBoss = getActiveInfiniteBoss(regularBosses);
+  const infElKey = infBoss ? getBossElement(infBoss, regularBosses.indexOf(infBoss) >= 0 ? regularBosses.indexOf(infBoss) : 4) : 'fire';
+  const showGuildCol = new Set(rows.map(m => m.grp)).size > 1;
+  const hasInfHits = rows.some(m => m.hitDetails.some(h => h.isInfinite));
+  const effectiveAvatars = hasAnyAvatars && showOverviewAvatars;
+
+  if ($('toggleOverviewAvatarsLabel')) {
+    $('toggleOverviewAvatarsLabel').classList.toggle('hidden', !hasAnyAvatars);
+  }
+  if ($('toggleOverviewAvatarsChk')) {
+    $('toggleOverviewAvatarsChk').checked = effectiveAvatars;
+  }
+  if ($('resetOrderBtn')) {
+    $('resetOrderBtn').classList.toggle('active-toggle', userBossOrder.length > 0);
+  }
+
+  $('attrPanel').innerHTML = `
+    <div class="row" style="gap: 8px;">
+      <span style="font-size:12px;font-weight:700;color:var(--accent);">五大 Boss 弱點屬性：</span>
+      ${regularBosses.map((b, idx) => {
+        const cur = getBossElement(b, idx);
+        const isAuto = Boolean(!sessionBossElements[b] && importedBossElements[b]);
+        const opts = Object.entries(WEAK_ELEMENTS).map(([k, v]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${v.label}</option>`).join('');
+        return `<div class="attr-item">
+          <span class="swatch" style="background:${WEAK_ELEMENTS[cur].swatch};"></span>
+          <strong>${esc(b)}</strong>
+          ${isAuto ? '<span class="auto-tag" title="已從檔案自動偵測弱點屬性">自動</span>' : ''}
+          <select data-boss="${esc(b)}" onchange="onBossElementChange(this.dataset.boss, this.value)">${opts}</select>
+        </div>`;
+      }).join('')}
+      <div class="attr-item" style="border-color: var(--accent);">
+        <span class="swatch" style="background:${WEAK_ELEMENTS[infElKey].swatch};"></span>
+        <strong>第 6 欄無限王：</strong>
+        <select onchange="onInfBossChange(this.value)">
+          <option value="" ${!userInfiniteBoss ? 'selected' : ''}>自動偵測（${esc(model.detectedInfBoss || infBoss || '未指定')}）</option>
+          ${regularBosses.map(b => `<option value="${esc(b)}" ${userInfiniteBoss === b ? 'selected' : ''}>${esc(b)}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <button type="button" class="secondary btn-sm" onclick="resetBossElements()">恢復預設配色</button>
+  `;
+
+  // 數據格維持柔和半透明，Row 1 表頭使用 100% 不透明實色（滾動時不會透底）
+  const cellBg = elKey => tc.isLight ? WEAK_ELEMENTS[elKey].lightBg : WEAK_ELEMENTS[elKey].darkBg;
+  const headerBg = elKey => mixColor(tc.surface, WEAK_ELEMENTS[elKey].swatch, tc.isLight ? 0.24 : 0.26);
+
+  $('overviewLegend').innerHTML =
+    Object.entries(WEAK_ELEMENTS).map(([k, v]) =>
+      `<span class="legend-pill" style="background:${cellBg(k)};"><span class="swatch" style="background:${v.swatch};"></span>${v.label}</span>`
+    ).join('') +
+    `<span class="legend-pill" style="border-color:var(--accent);background:${cellBg(infElKey)};">♾ 第 6 欄無限：${esc(infBoss || '第4階段')}（沿用${WEAK_ELEMENTS[infElKey].label}）</span>` +
+    `<span class="legend-pill" style="color:var(--finisher-text);border-color:var(--finisher-text);">紅字虛線底＝尾刀</span>` +
+    `<span class="legend-pill" style="color:var(--muted);">⠿ 拖曳五王表頭可調整順序</span>`;
+
+  const fmtDmg = dmgB => unitMode === 'M' ? Math.round(dmgB * 1000).toLocaleString('en-US') : dmgB.toFixed(2);
+  const unitLabel = unitMode === 'M' ? 'M' : 'B';
+
+  const renderCellHits = (mKey, indexedHits, bgColor, extraCls = '') => {
+    if (!indexedHits.length) return `<td class="num ${extraCls}" style="background:${bgColor};color:var(--muted);opacity:0.4;">-</td>`;
+    const inner = indexedHits.map(({ h, idx }) => {
+      const avStrip = (effectiveAvatars && h.squad?.some(u => u.avatar))
+        ? `<div class="mini-avatar-strip">${h.squad.map(u => u.avatar
+            ? `<img class="mini-avatar" src="${esc(u.avatar)}" alt="${esc(u.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'" />`
+            : '').join('')}</div>`
+        : '';
+      return `<div class="hit-entry" data-mkey="${esc(mKey)}" data-hidx="${idx}">
+        <div class="hit-val-row">
+          <span class="${h.isFinisher ? 'finisher-val' : ''}">${fmtDmg(h.dmg)}</span>
+        </div>
+        ${avStrip}
+      </div>`;
+    }).join('');
+    return `<td class="num ${extraCls}" style="background:${bgColor};"><div class="hit-cell-stack">${inner}</div></td>`;
+  };
+
+  const ovArrow = k => {
+    const active = sortKey === k;
+    return `<span class="sort-arrow">${active ? (sortDir === 'asc' ? '▲' : '▼') : '⇅'}</span>`;
+  };
+  const ovActiveCls = k => sortKey === k ? ' active-sort' : '';
+
+  let thead = `<thead><tr>
+    <th class="sticky-name sortable-ov${ovActiveCls('name')}" data-sort="name" onclick="sortOverviewTable('name')" title="點擊依成員名稱排序">成員名稱${ovArrow('name')}</th>
+    ${showGuildCol ? `<th class="sortable-ov${ovActiveCls('grp')}" data-sort="grp" onclick="sortOverviewTable('grp')" title="點擊依聯盟排序">聯盟${ovArrow('grp')}</th>` : ''}
+    <th class="sortable-ov${ovActiveCls('lv')}" data-sort="lv" onclick="sortOverviewTable('lv')" title="點擊依同步器等級排序">同步器${ovArrow('lv')}</th>`;
+
+  regularBosses.forEach((b, idx) => {
+    const elKey = getBossElement(b, idx);
+    const sKey = `boss:${b}`;
+    const slotNormalB = getBossNormalHpBBySlot(idx);
+    thead += `<th class="draggable-boss sortable-ov${ovActiveCls(sKey)}" draggable="true" data-boss="${esc(b)}" data-sort="${esc(sKey)}" onclick="sortOverviewTable(this.dataset.sort)" style="background-color:${headerBg(elKey)};" title="第 ${idx + 1} 王（Normal 1～10階 ${slotNormalB.toFixed(2)}B）｜點擊依「${esc(b)}」傷害排序；按住並左右拖曳可調整順序">
+      <span class="drag-handle">⠿</span><span class="swatch" style="background:${WEAK_ELEMENTS[elKey].swatch};margin-right:5px;vertical-align:middle;"></span>${esc(b)}${ovArrow(sKey)}
+    </th>`;
+  });
+
+  const infHeaderTitle = infBoss ? `♾ 無限（${esc(infBoss)}）` : '♾ 無限（4階）';
+  thead += `<th class="inf-divider sortable-ov${ovActiveCls('infinite')}" data-sort="infinite" onclick="sortOverviewTable('infinite')" style="background-color:${headerBg(infElKey)};" title="點擊依第四階段無限傷害排序（固定最右側，底色繼承 ${esc(infBoss || '對應王')} 的${WEAK_ELEMENTS[infElKey].label}）">
+    <span class="swatch" style="background:${WEAK_ELEMENTS[infElKey].swatch};margin-right:5px;vertical-align:middle;"></span>${infHeaderTitle}${ovArrow('infinite')}
+  </th>`;
+  thead += `<th class="sortable-ov${ovActiveCls('totalDmg')}" data-sort="totalDmg" onclick="sortOverviewTable('totalDmg')" title="點擊依總傷排序">總傷(${unitLabel})${ovArrow('totalDmg')}</th>
+    <th class="sortable-ov${ovActiveCls('eff')}" data-sort="eff" onclick="sortOverviewTable('eff')" title="點擊依淨效率排序">淨效率${ovArrow('eff')}</th></tr></thead>`;
+
+  const getHitExact = h => {
+    const n = Number(h && h.rawExactDmg);
+    const validExact = isFinite(n) && n > 0;
+    if (h && h.hasRawExactDmg === false) {
+      return { val: validExact ? Math.round(n) : Math.round((h.dmg || 0) * 1e9), isEst: true };
+    }
+    if (validExact) return { val: Math.round(n), isEst: false };
+    if (!h || !h.dmg) return { val: 0, isEst: false };
+    return { val: Math.round(h.dmg * 1e9), isEst: true };
+  };
+  const fmtExactTitle = (label, val, hasEst) =>
+    `${label}：${val.toLocaleString('en-US')}${hasEst ? '（含 B 值估算）' : ''}`;
+
+  const colSums = Object.fromEntries(regularBosses.map(b => [b, { sum: 0, cnt: 0, exactSum: 0, hasEst: false }]));
+  let infSum = 0, infCnt = 0, infExactSum = 0, infHasEst = false;
+  let grandTotal = 0, grandExactTotal = 0, grandHasEst = false;
+
+  const tbodyRows = rows.map(m => {
+    grandTotal += m.totalDmg;
+    const effTxt = m.eff !== null ? `${(m.eff * 100).toFixed(1)}%` : '收尾';
+    const effCol = m.eff !== null ? getTierColor(m.eff, tc.isLight) : '#c084fc';
+    const allIndexed = m.hitDetails.map((h, idx) => ({ h, idx }));
+
+    let memberExactSum = 0, memberHasEst = false;
+    allIndexed.forEach(({ h }) => {
+      const ex = getHitExact(h);
+      memberExactSum += ex.val;
+      if (ex.isEst) memberHasEst = true;
+    });
+    grandExactTotal += memberExactSum;
+    if (memberHasEst) grandHasEst = true;
+
+    const bossTds = regularBosses.map((b, idx) => {
+      const elKey = getBossElement(b, idx);
+      const cellHits = allIndexed.filter(item => !item.h.isInfinite && item.h.boss === b);
+      cellHits.forEach(item => {
+        const ex = getHitExact(item.h);
+        colSums[b].sum += item.h.dmg;
+        colSums[b].cnt++;
+        colSums[b].exactSum += ex.val;
+        if (ex.isEst) colSums[b].hasEst = true;
+      });
+      return renderCellHits(m.key, cellHits, cellBg(elKey));
+    }).join('');
+
+    const infHits = allIndexed.filter(item => item.h.isInfinite);
+    infHits.forEach(item => {
+      const ex = getHitExact(item.h);
+      infSum += item.h.dmg;
+      infCnt++;
+      infExactSum += ex.val;
+      if (ex.isEst) infHasEst = true;
+    });
+    const infTd = renderCellHits(m.key, infHits, cellBg(infElKey), 'inf-divider');
+
+    return `<tr>
+      <td class="sticky-name">${esc(getDisplayName(m))}</td>
+      ${showGuildCol ? `<td class="center">${esc(m.grp)}</td>` : ''}
+      <td class="center">${m.lv}</td>
+      ${bossTds}
+      ${infTd}
+      <td class="num" style="font-weight:700;" title="${esc(fmtExactTitle('精確總傷', memberExactSum, memberHasEst))}">${fmtDmg(m.totalDmg)}</td>
+      <td class="center" style="font-weight:700;color:${effCol};">${effTxt}</td>
+    </tr>`;
+  }).join('');
+
+  const avgLv = rows.length ? (rows.reduce((s, m) => s + m.lv, 0) / rows.length).toFixed(1) : '-';
+  const validEff = rows.filter(m => m.eff !== null);
+  const avgEff = validEff.length ? `${(validEff.reduce((s, m) => s + m.eff, 0) / validEff.length * 100).toFixed(1)}%` : '-';
+
+  const perBossNormalBs = regularBosses.map((_, idx) => getBossNormalHpBBySlot(idx));
+  const activeNormalTotalB = regularBosses.length === 5
+    ? perBossNormalBs.reduce((a, b) => a + b, 0)
+    : day1NormalHpB;
+  const totalWithDay1B = grandTotal + activeNormalTotalB;
+  const isDefaultNormalHp = regularBosses.length === 5 && Math.abs(activeNormalTotalB - DEFAULT_DAY1_NORMAL_HP_B) < 1e-6;
+  const normalExactSum = isDefaultNormalHp
+    ? Math.round(DEFAULT_DAY1_NORMAL_HP_B * 1e9)
+    : Math.round(activeNormalTotalB * 1e9);
+  const normalHasEst = !isDefaultNormalHp;
+
+  const mutedDashTd = (extraCls = '') => `<td class="${extraCls}"><span style="color:var(--muted);opacity:0.45;">-</span></td>`;
+
+  const tfoot = `<tfoot>
+    <tr>
+      <td class="sticky-name">合計 / 刀數（${rows.length}人）</td>
+      ${showGuildCol ? '<td class="center">-</td>' : ''}
+      <td class="center">均 ${avgLv}</td>
+      ${regularBosses.map(b => `<td class="num" title="${esc(fmtExactTitle('精確合計', colSums[b].exactSum, colSums[b].hasEst))}">${fmtDmg(colSums[b].sum)}<div style="font-size:11px;color:var(--muted);font-weight:500;">${colSums[b].cnt} 刀</div></td>`).join('')}
+      <td class="num inf-divider"${hasInfHits ? ` title="${esc(fmtExactTitle('精確合計', infExactSum, infHasEst))}"` : ''}>${hasInfHits ? fmtDmg(infSum) : '-'}<div style="font-size:11px;color:var(--muted);font-weight:500;">${infCnt} 刀</div></td>
+      <td class="num" title="${esc(fmtExactTitle('精確合計', grandExactTotal, grandHasEst))}">${fmtDmg(grandTotal)}</td>
+      <td class="center">均 ${avgEff}</td>
+    </tr>
+    <tr class="day1-total-row">
+      <td class="sticky-name" title="Normal 普通難度 1～10 階，合計 50 隻王精確總血量：1/2/4王 單王 5,775,929,370 (5.78B)，3/5王 單王 8,869,500,544 (8.87B)，總計 35,066,789,198 ≈ 35.07 B">含 Normal（50王）</td>
+      ${showGuildCol ? mutedDashTd('center') : ''}
+      ${mutedDashTd('center')}
+      ${regularBosses.map(() => mutedDashTd('num')).join('')}
+      ${mutedDashTd('num inf-divider')}
+      <td class="num" style="color:var(--accent);font-size:14px;" title="${esc(fmtExactTitle('含 Normal 精確總傷', grandExactTotal + normalExactSum, grandHasEst || normalHasEst))}（+${normalExactSum.toLocaleString('en-US')}）">${fmtDmg(totalWithDay1B)}<div style="font-size:11px;color:var(--muted);font-weight:500;">+${fmtDmg(activeNormalTotalB)} (50王)</div></td>
+      <td class="center"><button type="button" class="secondary btn-sm" style="padding:2px 6px;font-size:11px;" onclick="editDay1NormalHp()" title="Normal 1～10階 50王精確總血量為 35.07 B（1/2/4王各 5.78B、3/5王各 8.87B），點擊可自訂或重設">⚙️ ${activeNormalTotalB.toFixed(2)}B</button></td>
+    </tr>
+  </tfoot>`;
+
+  $('overviewTable').innerHTML = `${thead}<tbody>${tbodyRows}</tbody>${tfoot}`;
+  bindBossColumnDrag();
+  bindOverviewHoverPopovers();
+}
+
+function updateNewMember(silent = false) {
+  if (!model) return;
+  const name = $('newName').value.trim() || '測試新成員';
+  const lv = parseFloat($('newLevel').value);
+  if (isNaN(lv) || lv <= 0) {
+    if (!silent) alert('請輸入有效的同步器等級！');
+    return;
+  }
+
+  let normDmg = 0, expNormDmg = 0, normCnt = 0;
+  [1, 2, 3].forEach(i => {
+    const boss = $(`hit${i}Boss`).value;
+    const isFinisher = $(`hit${i}Type`).value === 'finisher';
+    const dmg = parseFloat($(`hit${i}Dmg`).value) || 0;
+    if (dmg > 0 && !isFinisher) {
+      normCnt++;
+      normDmg += dmg;
+      expNormDmg += Math.exp(model.intercept + model.slope * lv + (model.bossGamma[boss] || 0));
+    }
+  });
+
+  if (!normCnt || expNormDmg <= 0) {
+    newMemberPoint = null;
+    $('newResult').innerHTML = '<span style="color:#fca5a5;">三刀均為尾刀或傷害為 0，無法計算淨效率定位。</span>';
+    if (!silent) { renderScatter(); requestEffBarRender(); }
+    return;
+  }
+
+  const eff = normDmg / expNormDmg;
+  const std3Hit = 3 * Math.exp(model.intercept + model.slope * lv) * eff;
+  const valid = memberSummary.filter(m => m.eff !== null);
+  const rank = valid.filter(m => m.eff > eff).length + 1;
+  const pct = ((1 - (rank - 1) / Math.max(1, valid.length)) * 100).toFixed(1);
+  let tier = 'C 警戒';
+  if (eff >= 1.15) tier = 'S+ 頂尖';
+  else if (eff >= 1.05) tier = 'S 優良';
+  else if (eff >= 0.95) tier = 'A 達標';
+  else if (eff >= 0.85) tier = 'B 觀察';
+
+  const tc = getThemeColors();
+  const effCol = getTierColor(eff, tc.isLight);
+  newMemberPoint = { name, lv, eff, std3Hit, rank, pct, totalValid: valid.length + 1, tier, normCnt };
+  $('newResult').innerHTML = `
+    <strong>${esc(name)}</strong>（Lv.${lv}｜有效 ${normCnt} 刀）<br/>
+    淨效率：<strong style="color:${effCol};">${(eff * 100).toFixed(1)}%</strong>（評級：<strong>${tier}</strong>）<br/>
+    標準化 3 刀等效傷：<strong>${std3Hit.toFixed(1)} B</strong><br/>
+    聯盟落點：約第 <strong>${rank} / ${valid.length + 1}</strong> 名（贏過約 <strong>${pct}%</strong> 成員）
+  `;
+
+  if (!silent) {
+    renderScatter();
+    requestEffBarRender();
+  }
+}
+
+function renderScatter() {
+  if (!model) return;
+  const tc = getThemeColors();
+  const gFilter = $('scatterGuildFilter').value;
+  const byGuild = $('colorByGuild').checked;
+  const showLabels = $('showLabels').checked;
+
+  const valid = memberSummary.filter(m => m.eff !== null && (gFilter === 'ALL' || m.grp === gFilter));
+  const lvs = valid.map(m => m.lv);
+  if (newMemberPoint) lvs.push(newMemberPoint.lv);
+  const minLv = lvs.length ? Math.min(...lvs) - 10 : 700;
+  const maxLv = lvs.length ? Math.max(...lvs) + 10 : 1000;
+
+  const curveX = [], curveY = [], upperY = [], lowerY = [];
+  for (let i = 0; i <= 40; i++) {
+    const x = minLv + (maxLv - minLv) * (i / 40);
+    const y = 3 * Math.exp(model.intercept + model.slope * x);
+    curveX.push(x); curveY.push(y); upperY.push(y * 1.15); lowerY.push(y * 0.85);
+  }
+
+  const traces = [
+    { x: curveX, y: upperY, mode: 'lines', name: 'S+ 線 (115%)', line: { color: '#22c55e', dash: 'dot', width: 1.5 }, hoverinfo: 'skip' },
+    { x: curveX, y: curveY, mode: 'lines', name: '聯盟基準線 (100%)', line: { color: '#38bdf8', width: 2.5 }, hoverinfo: 'skip' },
+    { x: curveX, y: lowerY, mode: 'lines', name: 'C 警戒線 (85%)', line: { color: '#ef4444', dash: 'dot', width: 1.5 }, hoverinfo: 'skip' }
+  ];
+
+  const palette = tc.isLight ? GUILD_PALETTE_LIGHT : GUILD_PALETTE_DARK;
+  if (byGuild) {
+    const guilds = [...new Set(valid.map(m => m.grp))];
+    guilds.forEach((g, idx) => {
+      const sub = valid.filter(m => m.grp === g);
+      traces.push({
+        x: sub.map(m => m.lv), y: sub.map(m => m.std3Hit),
+        text: sub.map(m => getDisplayName(m)),
+        customdata: sub.map(m => [m.grp, (m.eff * 100).toFixed(1), m.totalDmg.toFixed(1), m.tier]),
+        mode: showLabels ? 'markers+text' : 'markers',
+        textposition: 'top center', textfont: { size: 10, color: tc.text },
+        name: g,
+        marker: { size: 9, color: palette[idx % palette.length], line: { color: tc.bg, width: 1 } },
+        hovertemplate: '<b>%{text}</b> (%{customdata[0]})<br>同步器: %{x}<br>標準化3刀: %{y:.1f} B<br>實傷總計: %{customdata[2]} B<br>淨效率: %{customdata[1]}% (%{customdata[3]})<extra></extra>'
+      });
+    });
+  } else {
+    traces.push({
+      x: valid.map(m => m.lv), y: valid.map(m => m.std3Hit),
+      text: valid.map(m => getDisplayName(m)),
+      customdata: valid.map(m => [m.grp, (m.eff * 100).toFixed(1), m.totalDmg.toFixed(1), m.tier]),
+      mode: showLabels ? 'markers+text' : 'markers',
+      textposition: 'top center', textfont: { size: 10, color: tc.text },
+      name: '成員落點',
+      marker: { size: 9, color: valid.map(m => getTierColor(m.eff, tc.isLight)), line: { color: tc.card, width: 1 } },
+      hovertemplate: '<b>%{text}</b> (%{customdata[0]})<br>同步器: %{x}<br>標準化3刀: %{y:.1f} B<br>實傷總計: %{customdata[2]} B<br>淨效率: %{customdata[1]}% (%{customdata[3]})<extra></extra>'
+    });
+  }
+
+  if (newMemberPoint) {
+    traces.push({
+      x: [newMemberPoint.lv], y: [newMemberPoint.std3Hit],
+      text: [`★ ${newMemberPoint.name}`],
+      mode: 'markers+text', textposition: 'top center',
+      textfont: { size: 12, color: '#ef4444' },
+      name: `定位：${newMemberPoint.name}`,
+      marker: { size: 16, symbol: 'star', color: '#ef4444', line: { color: '#ffffff', width: 1.5 } },
+      hovertemplate: `<b>★ ${esc(newMemberPoint.name)}</b><br>同步器: %{x}<br>標準化3刀: %{y:.1f} B<br>淨效率: ${(newMemberPoint.eff * 100).toFixed(1)}%<extra></extra>`
+    });
+  }
+
+  Plotly.newPlot('scatterChart', traces, {
+    paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: tc.surface,
+    font: { color: tc.text, family: '"Microsoft JhengHei", sans-serif' },
+    margin: { l: 55, r: 20, t: 15, b: 45 },
+    xaxis: { title: '同步器等級', gridcolor: tc.border, zeroline: false },
+    yaxis: { title: '標準化 3 刀等效傷害 (B)', gridcolor: tc.border, zeroline: false },
+    legend: { orientation: 'h', y: -0.18 }
+  }, { responsive: true, displayModeBar: true });
+}
+
+function renderEffBarChart() {
+  if (!model) return;
+  effBarDirty = false;
+  const el = $('effBarChart');
+  el.classList.remove('lazy-placeholder');
+  el.textContent = '';
+  el.dataset.rendered = '1';
+
+  const tc = getThemeColors();
+  const gFilter = $('effBarGuildFilter').value;
+  const byGuild = $('effBarColorByGuild').checked;
+  const showNames = $('effBarShowNames').checked;
+
+  let list = memberSummary.filter(m => m.eff !== null && (gFilter === 'ALL' || m.grp === gFilter))
+    .map(m => ({ ...m, displayLabel: getDisplayName(m), isNew: false }));
+
+  if (newMemberPoint) {
+    list.push({ name: `★ ${newMemberPoint.name}`, displayLabel: `★ ${newMemberPoint.name}`, grp: '測試定位', lv: newMemberPoint.lv, eff: newMemberPoint.eff, totalDmg: newMemberPoint.std3Hit, tier: newMemberPoint.tier, isNew: true });
+  }
+  list.sort((a, b) => a.eff - b.eff);
+
+  const guilds = [...new Set(memberSummary.map(m => m.grp))];
+  const palette = tc.isLight ? GUILD_PALETTE_LIGHT : GUILD_PALETTE_DARK;
+  const colors = list.map(m => m.isNew ? '#ef4444' : byGuild ? palette[Math.max(0, guilds.indexOf(m.grp)) % palette.length] : getTierColor(m.eff, tc.isLight));
+  const chartHeight = Math.max(360, list.length * 24 + 80);
+  el.style.height = `${chartHeight}px`;
+
+  Plotly.newPlot('effBarChart', [{
+    type: 'bar', orientation: 'h',
+    y: list.map(m => `${m.displayLabel}${guilds.length > 1 ? ` (${m.grp})` : ''}`),
+    x: list.map(m => +(m.eff * 100).toFixed(1)),
+    text: list.map(m => `${(m.eff * 100).toFixed(1)}%`),
+    textposition: 'outside',
+    marker: { color: colors },
+    customdata: list.map(m => [m.lv, m.totalDmg.toFixed(1), m.tier]),
+    hovertemplate: '<b>%{y}</b><br>淨效率: %{x:.1f}%<br>同步器: %{customdata[0]}<br>總傷/等效: %{customdata[1]} B (%{customdata[2]})<extra></extra>'
+  }], {
+    height: chartHeight,
+    paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: tc.surface,
+    font: { color: tc.text, family: '"Microsoft JhengHei", sans-serif', size: 12 },
+    margin: { l: showNames ? 165 : 25, r: 55, t: 15, b: 40 },
+    xaxis: { title: '淨效率 (%)', gridcolor: tc.border, range: [0, Math.max(135, ...list.map(m => m.eff * 100 + 12))] },
+    yaxis: { showticklabels: showNames, automargin: true },
+    shapes: [
+      { type: 'line', x0: 100, x1: 100, y0: -0.5, y1: list.length - 0.5, line: { color: '#38bdf8', width: 2, dash: 'dash' } },
+      { type: 'line', x0: 115, x1: 115, y0: -0.5, y1: list.length - 0.5, line: { color: '#22c55e', width: 1.2, dash: 'dot' } }
+    ]
+  }, { responsive: true });
+}
+
+function renderBossChart() {
+  if (!model) return;
+  const tc = getThemeColors();
+  const rows = model.bossList.map((b, idx) => {
+    const mult = Math.exp(model.bossGamma[b] || 0);
+    const elKey = getBossElement(b, idx);
+    return { boss: b, mult, weight: 1 / mult, elKey, color: WEAK_ELEMENTS[elKey].swatch };
+  }).sort((a, b) => b.weight - a.weight);
+
+  Plotly.newPlot('bossChart', [{
+    type: 'bar',
+    x: rows.map(r => r.boss),
+    y: rows.map(r => +r.weight.toFixed(3)),
+    text: rows.map(r => r.weight.toFixed(3)),
+    textposition: 'outside',
+    marker: { color: rows.map(r => r.color) }
+  }], {
+    paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: tc.surface,
+    font: { color: tc.text, family: '"Microsoft JhengHei", sans-serif' },
+    margin: { l: 45, r: 15, t: 25, b: 55 },
+    yaxis: { title: '校正權重', gridcolor: tc.border, range: [0, Math.max(1.4, ...rows.map(r => r.weight * 1.18))] },
+    shapes: [{ type: 'line', x0: -0.5, x1: rows.length - 0.5, y0: 1, y1: 1, line: { color: '#38bdf8', dash: 'dash', width: 1.5 } }]
+  }, { responsive: true, displayModeBar: false });
+
+  $('bossTableWrap').innerHTML = `<table><thead><tr><th>Boss（弱點）</th><th>相對產出倍率</th><th>難度校正權重</th></tr></thead><tbody>${
+    rows.map(r => `<tr><td><span class="swatch" style="background:${r.color};margin-right:6px;vertical-align:middle;"></span>${esc(r.boss)} <span style="color:var(--muted);font-size:11px;">(${WEAK_ELEMENTS[r.elKey].short})</span>${r.boss === model.detectedInfBoss ? ' <span class="inf-tag">♾4階王</span>' : ''}</td><td>${(r.mult * 100).toFixed(1)}%</td><td><strong>${r.weight.toFixed(3)}</strong></td></tr>`).join('')
+  }</tbody></table>`;
+}
+
+function sortMemberTable(key) {
+  sortState.dir = (sortState.key === key && sortState.dir === 'asc') ? 'desc' : (sortState.key === key ? 'asc' : (key === 'rank' || key === 'name' || key === 'grp' ? 'asc' : 'desc'));
+  sortState.key = key;
+  document.querySelectorAll('th.sortable').forEach(th => {
+    const active = th.dataset.sort === key;
+    th.classList.toggle('active-sort', active);
+    th.querySelector('.sort-arrow').textContent = active ? (sortState.dir === 'asc' ? '▲' : '▼') : '⇅';
+  });
+  renderMemberTable();
+}
+
+function getFilteredMembers() {
+  const gFilter = $('guildFilter').value, kw = $('searchInput').value.trim().toLowerCase();
+  const list = memberSummary.filter(m => {
+    if (gFilter !== 'ALL' && m.grp !== gFilter) return false;
+    if (!kw) return true;
+    const shownName = getDisplayName(m).toLowerCase();
+    return shownName.includes(kw) || m.grp.toLowerCase().includes(kw);
+  });
+  const mul = sortState.dir === 'asc' ? 1 : -1;
+  list.sort((a, b) => {
+    const k = sortState.key;
+    if (k === 'name') return getDisplayName(a).localeCompare(getDisplayName(b), 'zh-Hant') * mul;
+    if (k === 'grp') return a.grp.localeCompare(b.grp, 'zh-Hant') * mul;
+    if (k === 'tier') return ((TIER_ORDER[a.tier] ?? -1) - (TIER_ORDER[b.tier] ?? -1)) * mul;
+    const va = a[k] ?? -999999, vb = b[k] ?? -999999;
+    return (va - vb) * mul;
+  });
+  return list;
+}
+
+function toggleMemberDetail(key) {
+  expandedKeys.has(key) ? expandedKeys.delete(key) : expandedKeys.add(key);
+  renderMemberTable();
+}
+
+function toggleAllDetails() {
+  const list = getFilteredMembers();
+  const allOpen = list.length && list.every(m => expandedKeys.has(m.key));
+  if (allOpen) list.forEach(m => expandedKeys.delete(m.key));
+  else list.forEach(m => expandedKeys.add(m.key));
+  renderMemberTable();
+}
+
+function renderMemberTable() {
+  const list = getFilteredMembers();
+  const allOpen = list.length > 0 && list.every(m => expandedKeys.has(m.key));
+  $('toggleAllBtn').textContent = allOpen ? '全部收合' : '全部展開';
+  const tc = getThemeColors();
+  const colSpan = 9;
+  const regularBosses = getRegularBosses();
+
+  $('memberTbody').innerHTML = list.map(m => {
+    const isExp = expandedKeys.has(m.key);
+    const displayName = getDisplayName(m);
+    const effCol = m.eff !== null ? getTierColor(m.eff, tc.isLight) : '#c084fc';
+    const mainRow = `<tr class="member-row ${isExp ? 'expanded' : ''}" data-key="${esc(m.key)}" onclick="toggleMemberDetail(this.dataset.key)">
+      <td class="num-cell"><span class="expand-icon">▶</span>${m.rank}</td>
+      <td title="${esc(m.grp)}">${esc(m.grp)}</td>
+      <td title="${esc(displayName)}"><strong>${esc(displayName)}</strong></td>
+      <td class="num-cell">${m.lv}</td>
+      <td class="num-cell">${m.totalDmg.toFixed(2)}</td>
+      <td class="num-cell">${m.normCnt} / ${m.finCnt}</td>
+      <td class="num-cell"><strong style="color:${effCol};">${m.eff !== null ? (m.eff * 100).toFixed(1) + '%' : '-'}</strong></td>
+      <td class="num-cell">${m.std3Hit !== null ? m.std3Hit.toFixed(1) : '-'}</td>
+      <td><span class="badge ${m.tierCls}">${m.tier}</span></td>
+    </tr>`;
+    if (!isExp) return mainRow;
+
+    const cardsHtml = m.hitDetails.map((h, i) => {
+      const stageBadge = h.isInfinite
+        ? '<span class="inf-tag">♾ 4階無限</span>'
+        : (h.stage ? `<span class="stage-tag">${h.stage}階</span>` : '');
+      const cpSubHtml = h.combatPower
+        ? `<div class="hit-card-sub">
+            <span class="cp-pill" title="精確總戰力：${Math.round(h.combatPower).toLocaleString('en-US')}">⚔️ 總戰力 ${formatCombatPower(h.combatPower)}</span>
+            <span>預期 ${h.expDmg.toFixed(2)} B</span>
+          </div>`
+        : '';
+      const bossIdx = regularBosses.indexOf(h.boss);
+      const elKey = getBossElement(h.boss, bossIdx >= 0 ? bossIdx : i);
+      const weakEl = WEAK_ELEMENTS[elKey];
+      const cardBorderStyle = (!h.isFinisher && weakEl) ? ` style="border-color:${weakEl.swatch};"` : '';
+      const bossTitle = weakEl ? ` title="弱點屬性：${weakEl.label}"` : '';
+      const squadHtml = renderNikkeSquadGrid(h.squad, true);
+      const hitEffColor = h.hitEff ? getTierColor(h.hitEff, tc.isLight) : 'var(--muted)';
+      const fullDmgText = formatFullDamage(h);
+      return `<div class="hit-card ${h.isFinisher ? 'is-finisher' : ''} ${h.isInfinite ? 'is-infinite' : ''}"${cardBorderStyle}>
+        <div class="hit-card-top">
+          <span>第 ${i + 1} 刀${h.isFinisher ? '・尾刀' : '・正常刀'}</span>
+          <span class="hit-card-eff" style="color:${hitEffColor};">${h.hitEff ? `效率 ${(h.hitEff * 100).toFixed(1)}%` : '不計回歸'}</span>
+        </div>
+        <div class="hit-card-main">
+          <span class="hit-card-boss"${bossTitle}>${esc(h.boss)}${stageBadge}</span>
+          <span class="hit-card-dmg" title="完整傷害：${fullDmgText}">${h.dmg.toFixed(2)} B</span>
+        </div>
+        ${cpSubHtml}
+        ${squadHtml}
+      </div>`;
+    }).join('');
+
+    return mainRow + `<tr class="detail-row"><td colspan="${colSpan}"><div class="hit-cards">${cardsHtml}</div></td></tr>`;
+  }).join('');
+}
+</script>
+</body>
+</html>
